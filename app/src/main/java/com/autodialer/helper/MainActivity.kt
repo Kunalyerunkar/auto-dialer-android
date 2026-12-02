@@ -5,8 +5,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -14,9 +19,17 @@ import androidx.core.content.ContextCompat
 class MainActivity : Activity() {
     private lateinit var db: ContactDb
     private lateinit var listBox: LinearLayout
-    private lateinit var summary: TextView
+    private lateinit var statsPanel: LinearLayout
+    private lateinit var sessionBadge: TextView
     private val csvRequest = 42
     private val permissionRequest = 41
+
+    private val navy = Color.rgb(16, 32, 58)
+    private val ink = Color.rgb(28, 42, 62)
+    private val muted = Color.rgb(112, 126, 146)
+    private val blue = Color.rgb(48, 112, 238)
+    private val cyan = Color.rgb(73, 204, 220)
+    private val page = Color.rgb(244, 247, 251)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,95 +43,217 @@ class MainActivity : Activity() {
         requestCallPermission()
     }
 
-    override fun onResume() { super.onResume(); if (::summary.isInitialized) refresh() }
+    override fun onResume() {
+        super.onResume()
+        if (::statsPanel.isInitialized) refresh()
+    }
 
     private fun buildScreen() {
-        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 24, 22, 18); setBackgroundColor(0xFFF7F8FA.toInt()) }
-        outer.addView(TextView(this).apply { text = "RingFlow"; textSize = 24f; setTextColor(0xFF172033.toInt()) })
-        outer.addView(TextView(this).apply { text = "Call your approved contact list, one call at a time."; textSize = 14f; setTextColor(0xFF667085.toInt()); setPadding(0, 6, 0, 10) })
-        summary = TextView(this).apply { textSize = 14f; setTextColor(0xFF344054.toInt()); setPadding(0, 10, 0, 12) }
-        outer.addView(summary)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("Add contact") { showAddDialog() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(button("Import CSV") { openCsvPicker() }, LinearLayout.LayoutParams(0, -2, 1f))
-        outer.addView(row)
-        outer.addView(button("Start auto-dial session") { startSession() })
-        outer.addView(button("Pause session") { QueueEngine.pause(this); toast("Session paused."); refresh() })
-        outer.addView(button("Reset statuses") { QueueEngine.pause(this); db.resetPending(); refresh() })
-        outer.addView(TextView(this).apply { text = "Calling list"; textSize = 19f; setTextColor(0xFF172033.toInt()); setPadding(0, 18, 0, 8) })
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+            setBackgroundColor(page)
+            isVerticalScrollBarEnabled = false
+        }
+        val pageContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(28))
+        }
+        scroll.addView(pageContent)
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            background = roundedGradient(intArrayOf(navy, Color.rgb(29, 65, 111)), 24)
+        }
+        header.addView(label("RINGFLOW", 12f, cyan, true).apply { letterSpacing = 0.16f })
+        header.addView(label("Your calls.\nIn a smooth flow.", 27f, Color.WHITE, true).apply {
+            setPadding(0, dp(10), 0, dp(6))
+        })
+        header.addView(label("Smart Call Queue  •  Simple, organised calling", 13f, Color.rgb(218, 229, 244), false))
+        sessionBadge = label("SESSION PAUSED", 11f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(Color.rgb(61, 82, 111), 30)
+        }
+        header.addView(sessionBadge, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
+        pageContent.addView(header, matchWrap())
+
+        pageContent.addView(sectionTitle("Overview", "Your calling activity at a glance"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(24); bottomMargin = dp(12)
+        })
+        statsPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pageContent.addView(statsPanel)
+
+        pageContent.addView(sectionTitle("Quick actions", "Manage your calling list"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(24); bottomMargin = dp(12)
+        })
+        val importRow = LinearRow()
+        importRow.addView(actionTile("＋  Add contact", "Save a number manually", blue) { showAddDialog() }, weighted())
+        importRow.addView(actionTile("⇧  Import CSV", "Add a contact list", Color.rgb(19, 143, 128)) { openCsvPicker() }, weighted().apply { leftMargin = dp(10) })
+        pageContent.addView(importRow, matchWrap())
+
+        pageContent.addView(actionTile("▶  Start auto-dial session", "Call pending contacts one at a time", Color.rgb(28, 104, 224)) { startSession() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val controls = LinearRow()
+        controls.addView(actionTile("Ⅱ  Pause", "Stop the queue", Color.rgb(88, 103, 126)) {
+            QueueEngine.pause(this); toast("Session paused."); refresh()
+        }, weighted())
+        controls.addView(actionTile("↻  Reset", "Move contacts to Pending", Color.rgb(190, 117, 38)) {
+            QueueEngine.pause(this); db.resetPending(); refresh()
+        }, weighted().apply { leftMargin = dp(10) })
+        pageContent.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        pageContent.addView(sectionTitle("Calling list", "Tap any contact to update its call outcome"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(26); bottomMargin = dp(12)
+        })
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(listBox)
-        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(outer)
+        pageContent.addView(listBox)
+        setContentView(scroll)
     }
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; setOnClickListener { action() } }
+    private fun refresh() {
+        if (!::statsPanel.isInitialized) return
+        val contacts = db.all()
+        val counts = listOf(
+            "Total contacts" to contacts.size,
+            "Pending" to contacts.count { it.status == "Pending" },
+            "Calling" to contacts.count { it.status == "Calling" },
+            "Connected" to contacts.count { it.status == "Connected" },
+            "Not answered" to contacts.count { it.status == "Not Answered" },
+            "Busy" to contacts.count { it.status == "Busy" },
+            "Needs review" to contacts.count { it.status == "Needs Review" }
+        )
+        statsPanel.removeAllViews()
+        counts.chunked(2).forEach { pair ->
+            val row = LinearRow()
+            pair.forEachIndexed { index, entry ->
+                val tint = when (entry.first) {
+                    "Connected" -> Color.rgb(27, 143, 99)
+                    "Calling" -> blue
+                    "Needs review" -> Color.rgb(190, 117, 38)
+                    else -> ink
+                }
+                row.addView(statCard(entry.first, entry.second.toString(), tint), weighted().apply {
+                    if (index > 0) leftMargin = dp(10)
+                })
+            }
+            if (pair.size == 1) row.addView(View(this), weighted().apply { leftMargin = dp(10) })
+            statsPanel.addView(row, matchWrap().apply { bottomMargin = dp(10) })
+        }
 
-    private fun showDialPad(initialUri: Uri?) {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 30, 24, 24); gravity = android.view.Gravity.CENTER_HORIZONTAL }
-        root.addView(TextView(this).apply { text = "Auto Dialer"; textSize = 24f })
-        val number = EditText(this).apply {
+        val running = QueueEngine.isRunning(this)
+        sessionBadge.text = if (running) "●  SESSION RUNNING" else "Ⅱ  SESSION PAUSED"
+        sessionBadge.background = rounded(if (running) Color.rgb(22, 128, 99) else Color.rgb(61, 82, 111), 30)
+
+        listBox.removeAllViews()
+        if (contacts.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(20), dp(28), dp(20), dp(28))
+                background = rounded(Color.WHITE, 18)
+            }
+            empty.addView(label("Your list is empty", 17f, ink, true))
+            empty.addView(label("Add a contact or import a CSV file to get started.", 13f, muted, false).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, 0)
+            })
+            listBox.addView(empty, matchWrap())
+        } else {
+            contacts.forEach { contact ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = rounded(Color.WHITE, 18)
+                    elevation = dp(1).toFloat()
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showOutcomeDialog(contact) }
+                }
+                val initials = contact.name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                    .take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+                    .ifBlank { "•" }
+                val avatar = label(initials, 16f, blue, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.rgb(231, 239, 255), 40)
+                }
+                card.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
+                val details = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, dp(8), 0)
+                }
+                details.addView(label(contact.name.ifBlank { "Unnamed contact" }, 15f, ink, true))
+                details.addView(label(contact.phone, 13f, muted, false).apply { setPadding(0, dp(4), 0, 0) })
+                card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                val status = label(contact.status, 11f, statusColor(contact.status), true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(9), dp(7), dp(9), dp(7))
+                    background = rounded(statusBackground(contact.status), 30)
+                }
+                card.addView(status)
+                listBox.addView(card, matchWrap().apply { bottomMargin = dp(9) })
+            }
+        }
+    }
+
+    private fun showOutcomeDialog(contact: Contact) {
+        val outcomes = arrayOf("Pending", "Connected", "Not Answered", "Busy", "Failed", "Needs Review")
+        AlertDialog.Builder(this)
+            .setTitle("Update outcome")
+            .setMessage(contact.name + "  •  " + contact.phone)
+            .setItems(outcomes) { _, which ->
+                db.updateStatus(contact.id, outcomes[which])
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAddDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+        }
+        val name = EditText(this).apply { hint = "Contact name"; singleLine = true }
+        val phone = EditText(this).apply {
             hint = "Phone number"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
-            setText(initialUri?.schemeSpecificPart.orEmpty())
-            textSize = 22f
+            singleLine = true
         }
-        root.addView(number, LinearLayout.LayoutParams(-1, -2))
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
-        keys.chunked(3).forEach { rowKeys ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            rowKeys.forEach { digit ->
-                row.addView(Button(this).apply { text = digit; setOnClickListener { number.append(digit) } }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-            root.addView(row, LinearLayout.LayoutParams(-1, -2))
-        }
-        root.addView(Button(this).apply { text = "Call"; setOnClickListener {
-            val value = number.text.toString().trim()
-            if (value.isBlank()) { toast("Enter a phone number."); return@setOnClickListener }
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                requestCallPermission(); toast("Allow phone permission and try again."); return@setOnClickListener
-            }
-            try { (this@MainActivity.getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager).placeCall(Uri.fromParts("tel", value, null), android.os.Bundle()) }
-            catch (_: Exception) { toast("Android could not place this call.") }
-        } })
-        setContentView(root)
-    }
-
-    private fun requestCallPermission() {
-        val needed = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.CALL_PHONE)
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.READ_PHONE_STATE)
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), permissionRequest)
+        layout.addView(name)
+        layout.addView(phone)
+        AlertDialog.Builder(this).setTitle("Add contact").setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val number = phone.text.toString().trim()
+                if (number.isNotBlank()) { db.add(name.text.toString().trim(), number); refresh() }
+                else toast("Enter a phone number.")
+            }.show()
     }
 
     private fun startSession() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) { requestCallPermission(); toast("Allow phone permission, then start again."); return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestCallPermission(); toast("Allow phone permission, then start again."); return
+        }
         if (db.nextPending() == null) { toast("No pending contacts. Add contacts or reset statuses."); return }
         QueueEngine.start(this)
         refresh()
     }
 
-    private fun showAddDialog() {
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val name = EditText(this).apply { hint = "Contact name" }
-        val phone = EditText(this).apply { hint = "Phone number"; inputType = android.text.InputType.TYPE_CLASS_PHONE }
-        layout.addView(name); layout.addView(phone)
-        AlertDialog.Builder(this).setTitle("Add contact").setView(layout).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
-            val number = phone.text.toString().trim()
-            if (number.isNotBlank()) { db.add(name.text.toString().trim(), number); refresh() } else toast("Enter a phone number.")
-        }.show()
+    private fun requestCallPermission() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.CALL_PHONE)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.READ_PHONE_STATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), permissionRequest)
     }
 
     private fun openCsvPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "text/*" }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/*"
+        }
         startActivityForResult(intent, csvRequest)
     }
 
@@ -142,11 +277,13 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            toast("Imported $count contacts."); refresh()
-        } catch (_: Exception) { toast("Import failed. Save the spreadsheet as CSV UTF-8 with Name and Phone columns.") }
+            toast("Imported $count contacts.")
+            refresh()
+        } catch (_: Exception) {
+            toast("Import failed. Save the spreadsheet as CSV UTF-8 with Name and Phone columns.")
+        }
     }
 
-    /** Parses one CSV row, including quoted commas and doubled quote escapes. */
     private fun parseCsvRow(line: String): List<String> {
         val cells = mutableListOf<String>()
         val cell = StringBuilder()
@@ -155,13 +292,9 @@ class MainActivity : Activity() {
         while (i < line.length) {
             val ch = line[i]
             when {
-                ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> {
-                    cell.append('"'); i++
-                }
+                ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> { cell.append('"'); i++ }
                 ch == '"' -> quoted = !quoted
-                ch == ',' && !quoted -> {
-                    cells.add(cell.toString()); cell.setLength(0)
-                }
+                ch == ',' && !quoted -> { cells.add(cell.toString()); cell.setLength(0) }
                 else -> cell.append(ch)
             }
             i++
@@ -170,42 +303,119 @@ class MainActivity : Activity() {
         return cells
     }
 
-    private fun refresh() {
-        if (!::summary.isInitialized) return
-        val contacts = db.all()
-        val pending = contacts.count { it.status == "Pending" }
-        val calling = contacts.count { it.status == "Calling" }
-        val connected = contacts.count { it.status == "Connected" }
-        val notAnswered = contacts.count { it.status == "Not Answered" }
-        val busy = contacts.count { it.status == "Busy" }
-        val failed = contacts.count { it.status == "Failed" }
-        val review = contacts.count { it.status == "Needs Review" }
-        summary.text = "Total: ${contacts.size}   Pending: $pending   Calling: $calling\nConnected: $connected   Not Answered: $notAnswered   Busy: $busy   Failed: $failed   Needs Review: $review" + if (QueueEngine.isRunning(this)) "\nSession: Running" else "\nSession: Paused"
-        listBox.removeAllViews()
-        contacts.forEach { contact ->
-            val item = TextView(this).apply {
-                text = "${contact.name}\n${contact.phone}  •  ${contact.status}\nTap to update call outcome"
-                textSize = 15f
-                setTextColor(0xFF344054.toInt())
-                setPadding(12, 12, 12, 12)
-                setBackgroundColor(0xFFFFFFFF.toInt())
-                setOnClickListener { showOutcomeDialog(contact) }
+    private fun showDialPad(initialUri: Uri?) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(30), dp(24), dp(24))
+            setBackgroundColor(page)
+        }
+        root.addView(label("RingFlow", 26f, navy, true))
+        root.addView(label("Enter a number to place a call", 14f, muted, false).apply { setPadding(0, dp(8), 0, dp(20)) })
+        val number = EditText(this).apply {
+            hint = "Phone number"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setText(initialUri?.schemeSpecificPart.orEmpty())
+            textSize = 22f
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(Color.WHITE, 14)
+        }
+        root.addView(number, matchWrap().apply { bottomMargin = dp(18) })
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
+        keys.chunked(3).forEach { rowKeys ->
+            val row = LinearRow()
+            rowKeys.forEach { digit ->
+                row.addView(actionTile(digit, "", Color.WHITE) {
+                    number.append(digit)
+                }.apply { setTextColor(ink); textSize = 21f }, weighted().apply { rightMargin = dp(5); bottomMargin = dp(5) })
             }
-            listBox.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 7 })
+            root.addView(row, matchWrap())
+        }
+        root.addView(actionTile("Call", "Place this call", blue) {
+            val value = number.text.toString().trim()
+            if (value.isBlank()) { toast("Enter a phone number."); return@actionTile }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                requestCallPermission(); toast("Allow phone permission and try again."); return@actionTile
+            }
+            try {
+                (getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager)
+                    .placeCall(Uri.fromParts("tel", value, null), Bundle())
+            } catch (_: Exception) { toast("Android could not place this call.") }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        setContentView(root)
+    }
+
+    private fun sectionTitle(title: String, subtitle: String): LinearLayout {
+        val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        block.addView(label(title, 19f, ink, true))
+        block.addView(label(subtitle, 12f, muted, false).apply { setPadding(0, dp(4), 0, 0) })
+        return block
+    }
+
+    private fun statCard(title: String, value: String, valueColor: Int): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = rounded(Color.WHITE, 16)
+            elevation = dp(1).toFloat()
+        }
+        card.addView(label(value, 23f, valueColor, true))
+        card.addView(label(title, 12f, muted, false).apply { setPadding(0, dp(4), 0, 0) })
+        return card
+    }
+
+    private fun actionTile(title: String, subtitle: String, color: Int, action: () -> Unit): TextView {
+        return label(title + if (subtitle.isNotEmpty()) "\n$subtitle" else "", 14f,
+            if (color == Color.WHITE) ink else Color.WHITE, true).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = rounded(color, 16)
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(54)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
         }
     }
 
-    private fun showOutcomeDialog(contact: Contact) {
-        val outcomes = arrayOf("Pending", "Connected", "Not Answered", "Busy", "Failed", "Needs Review")
-        AlertDialog.Builder(this)
-            .setTitle("Update outcome: ${contact.name}")
-            .setItems(outcomes) { _, which ->
-                db.updateStatus(contact.id, outcomes[which])
-                refresh()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+
+    private fun LinearRow() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
     }
 
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+    private fun roundedGradient(colors: IntArray, radius: Int): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { cornerRadius = dp(radius).toFloat() }
+
+    private fun statusColor(status: String): Int = when (status) {
+        "Connected" -> Color.rgb(20, 130, 91)
+        "Calling" -> blue
+        "Not Answered" -> Color.rgb(166, 107, 25)
+        "Busy" -> Color.rgb(166, 91, 25)
+        "Failed" -> Color.rgb(190, 54, 54)
+        "Needs Review" -> Color.rgb(166, 107, 25)
+        else -> Color.rgb(91, 106, 128)
+    }
+
+    private fun statusBackground(status: String): Int = when (status) {
+        "Connected" -> Color.rgb(226, 246, 237)
+        "Calling" -> Color.rgb(231, 239, 255)
+        "Failed" -> Color.rgb(255, 234, 234)
+        "Not Answered", "Busy", "Needs Review" -> Color.rgb(255, 244, 222)
+        else -> Color.rgb(239, 242, 247)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
+    private fun weighted() = LinearLayout.LayoutParams(0, -2, 1f)
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
