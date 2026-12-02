@@ -50,7 +50,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             setBackgroundColor(page)
             isVerticalScrollBarEnabled = false
         }
@@ -215,11 +215,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
         }
-        val name = EditText(this).apply { hint = "Contact name"; singleLine = true }
+        val name = EditText(this).apply { hint = "Contact name"; isSingleLine = true }
         val phone = EditText(this).apply {
             hint = "Phone number"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
-            singleLine = true
+            isSingleLine = true
         }
         layout.addView(name)
         layout.addView(phone)
