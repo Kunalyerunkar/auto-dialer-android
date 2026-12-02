@@ -358,10 +358,59 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(14), dp(15), dp(14))
             background = rounded(Color.WHITE, 16)
             elevation = dp(1).toFloat()
+            if (title == "Needs review") {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showReviewScreen() }
+            }
         }
         card.addView(label(value, 23f, valueColor, true))
         card.addView(label(title, 12f, muted, false).apply { setPadding(0, dp(4), 0, 0) })
         return card
+    }
+
+    private fun showReviewScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(24))
+            setBackgroundColor(page)
+        }
+        root.addView(label("Needs Review", 23f, navy, true))
+        val reviewContacts = db.all().filter { it.status == "Needs Review" }
+        if (reviewContacts.isEmpty()) {
+            root.addView(label("No contacts need review.", 14f, muted, false).apply {
+                setPadding(0, dp(14), 0, 0)
+            })
+        } else {
+            reviewContacts.forEach { contact ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(15), dp(14), dp(15), dp(14))
+                    background = rounded(Color.WHITE, 16)
+                }
+                val update = label("Update Outcome", 14f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = rounded(blue, 12)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { showOutcomeDialog(contact) }
+                }
+                item.addView(update, matchWrap())
+                item.addView(label(contact.name, 15f, ink, true).apply {
+                    setPadding(0, dp(12), 0, dp(3))
+                })
+                item.addView(label(contact.phone, 13f, muted, false))
+                root.addView(item, matchWrap().apply { topMargin = dp(10) })
+            }
+        }
+        root.addView(label("Back", 14f, blue, true).apply {
+            setPadding(0, dp(22), 0, dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { buildScreen(); refresh() }
+        })
+        setContentView(root)
     }
 
     private fun actionTile(title: String, subtitle: String, color: Int, action: () -> Unit): TextView {
