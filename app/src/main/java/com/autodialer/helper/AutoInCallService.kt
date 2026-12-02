@@ -48,6 +48,9 @@ class AutoInCallService : InCallService() {
         val intent = Intent(this, CallUiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
+        // Android 14+ lets the user/OEM revoke full-screen intent access.
+        // Keep the high-priority call notification usable when FSI is unavailable.
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()
         val title = call.details.handle?.schemeSpecificPart ?: "Phone call"
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.sym_action_call)
@@ -57,7 +60,7 @@ class AutoInCallService : InCallService() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setContentIntent(pending)
-            .setFullScreenIntent(if (incoming) pending else null, incoming)
+            .setFullScreenIntent(if (incoming && fullScreenAllowed) pending else null, incoming && fullScreenAllowed)
             .build()
         manager.notify(1001, notification)
     }
