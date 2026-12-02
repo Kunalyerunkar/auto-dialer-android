@@ -153,7 +153,7 @@ object QueueEngine {
         val outcome = CallOutcomeClassifier.fromDisconnectCode(cause?.code ?: DisconnectCause.UNKNOWN, wasActive)
         ContactDb(context).updateStatus(id, outcome)
         clearCurrent(context)
-        if (isRunning(context)) scheduleNext(context)
+        advanceOrStop(context)
     }
 
     @Suppress("DEPRECATION")
@@ -176,7 +176,16 @@ object QueueEngine {
         handlingCall = false
         sawOffhook = false
         clearCurrent(context)
-        if (isRunning(context)) scheduleNext(context)
+        advanceOrStop(context)
+    }
+
+    private fun advanceOrStop(context: Context) {
+        if (!isRunning(context)) return
+        if (ContactDb(context).nextPending() == null) {
+            prefs(context).edit().putBoolean(ACTIVE, false).apply()
+        } else {
+            scheduleNext(context)
+        }
     }
 
     @Suppress("DEPRECATION")
