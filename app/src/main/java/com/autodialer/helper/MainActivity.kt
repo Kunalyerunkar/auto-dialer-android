@@ -85,15 +85,6 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun requestDialerRole() {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val roleManager = getSystemService(RoleManager::class.java)
-            if (roleManager.isRoleAvailable(RoleManager.ROLE_DIALER) && !roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
-                startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER), roleRequest)
-            } else if (roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) toast("Already set as the default dialer.")
-        }
-    }
-
     private fun requestCallPermission() {
         val needed = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
