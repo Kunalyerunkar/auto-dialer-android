@@ -54,7 +54,8 @@ Use only for people and numbers you are authorised to call. Follow applicable In
 ## Remaining engineering work
 - Verify the new CI build and fix any compiler or packaging errors.
 - Validate default-dialer qualification and full incoming/ongoing call UI on physical devices.
-- Verify notification and full-screen intent behaviour across Android versions and OEMs.
+- Verify notification and full-screen intent behaviour across Android versions and OEMs; the app now checks Android 14+ full-screen-intent access and falls back to a normal call notification.
+- Handle Android 15+ edge-to-edge window insets for the dashboard and in-call UI (target SDK 35).
 - Add explicit SIM selection and test dual-SIM devices.
 - Improve Standard Mode recovery when an outgoing attempt never produces an OFFHOOK callback; ambiguous outcomes must remain Needs Review.
 - Add robust queue recovery after process death, call failure and permission changes.
