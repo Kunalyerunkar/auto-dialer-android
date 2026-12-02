@@ -3,12 +3,14 @@ package com.autodialer.helper
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -21,8 +23,10 @@ class MainActivity : Activity() {
     private lateinit var listBox: LinearLayout
     private lateinit var statsPanel: LinearLayout
     private lateinit var sessionBadge: TextView
+    private var officeModeTile: TextView? = null
     private val csvRequest = 42
     private val permissionRequest = 41
+    private val dialerRoleRequest = 43
 
     private val navy = Color.rgb(16, 32, 58)
     private val ink = Color.rgb(28, 42, 62)
@@ -42,6 +46,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::statsPanel.isInitialized) refresh()
+        updateOfficeModeTile()
     }
 
     private fun buildScreen() {
@@ -89,6 +94,11 @@ class MainActivity : Activity() {
         pageContent.addView(importRow, matchWrap())
         pageContent.addView(actionTile("⇧  Import CSV", "Import a saved contact file", Color.rgb(67, 111, 147)) { openCsvPicker() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        officeModeTile = actionTile("☎  Optional Office Mode", "Use RingFlow as the default Phone app only when you choose", Color.rgb(83, 94, 119)) {
+            toggleDialerRole()
+        }
+        pageContent.addView(officeModeTile, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        updateOfficeModeTile()
 
         pageContent.addView(actionTile("▶  Start auto-dial session", "Call pending contacts one at a time", Color.rgb(28, 104, 224)) { startSession() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -375,6 +385,52 @@ class MainActivity : Activity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.CALL_PHONE)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.READ_PHONE_STATE)
         if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), permissionRequest)
+    }
+
+    private fun toggleDialerRole() {
+        val roleManager = getSystemService(RoleManager::class.java)
+        if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+            toast("This Android device does not offer the default Phone app role.")
+            return
+        }
+        if (roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
+            AlertDialog.Builder(this)
+                .setTitle("Change default Phone app")
+                .setMessage("Android controls which app is the default Phone app. Open Default apps settings and select your original Phone app to switch back. RingFlow's contact list remains saved.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open settings") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
+                }
+                .show()
+        } else {
+            startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER), dialerRoleRequest)
+        }
+    }
+
+    private fun updateOfficeModeTile() {
+        val tile = officeModeTile ?: return
+        val roleManager = getSystemService(RoleManager::class.java)
+        val enabled = roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+        tile.text = if (enabled) {
+            "☎  Office Mode is ON\nRingFlow is the default Phone app · Tap to switch back"
+        } else {
+            "☎  Optional Office Mode\nTap to request default Phone app status · Standard Mode works without it"
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility with the project's minSdk")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == csvRequest && resultCode == RESULT_OK) {
+            data?.data?.let { importCsv(it) }
+        } else if (requestCode == dialerRoleRequest) {
+            updateOfficeModeTile()
+            toast(if (resultCode == RESULT_OK) "RingFlow is now the default Phone app." else "Default Phone app was not changed.")
+        }
     }
 
     private fun openCsvPicker() {
