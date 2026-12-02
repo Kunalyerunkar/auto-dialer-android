@@ -1,0 +1,63 @@
+package com.autodialer.helper
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
+import android.telecom.Call
+import android.telecom.InCallService
+import androidx.core.app.NotificationCompat
+
+class AutoInCallService : InCallService() {
+    private val callback = object : Call.Callback() {
+        override fun onStateChanged(call: Call, state: Int) {
+            showCallNotification(call)
+        }
+    }
+
+    override fun onCallAdded(call: Call) {
+        super.onCallAdded(call)
+        CallRegistry.add(call)
+        QueueEngine.onCallAdded(this, call)
+        call.registerCallback(callback)
+        val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
+        if (incoming) QueueEngine.stopForIncomingCall(this)
+        showCallNotification(call)
+    }
+
+    override fun onCallRemoved(call: Call) {
+        call.unregisterCallback(callback)
+        val wasQueueCall = QueueEngine.isQueueCallObject(call)
+        CallRegistry.remove(call)
+        super.onCallRemoved(call)
+        val remainingCall = CallRegistry.get()
+        if (remainingCall == null) getSystemService(NotificationManager::class.java).cancel(1001)
+        else showCallNotification(remainingCall)
+        QueueEngine.onCallRemoved(this, call, wasQueueCall)
+    }
+
+    private fun showCallNotification(call: Call) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channelId = "active_calls"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "Phone calls", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val intent = Intent(this, CallUiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(this, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
+        val title = call.details.handle?.schemeSpecificPart ?: "Phone call"
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle(if (incoming) "Incoming call" else "Call in progress")
+            .setContentText(title)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setContentIntent(pending)
+            .setFullScreenIntent(if (incoming) pending else null, incoming)
+            .build()
+        manager.notify(1001, notification)
+    }
+}
