@@ -85,8 +85,10 @@ class MainActivity : Activity() {
         })
         val importRow = LinearRow()
         importRow.addView(actionTile("＋  Add contact", "Save a number manually", blue) { showAddDialog() }, weighted())
-        importRow.addView(actionTile("⇧  Import CSV", "Add a contact list", Color.rgb(19, 143, 128)) { openCsvPicker() }, weighted().apply { leftMargin = dp(10) })
+        importRow.addView(actionTile("▤  Paste contacts", "Copy from Excel or WhatsApp", Color.rgb(19, 143, 128)) { showPasteDialog() }, weighted().apply { leftMargin = dp(10) })
         pageContent.addView(importRow, matchWrap())
+        pageContent.addView(actionTile("⇧  Import CSV", "Import a saved contact file", Color.rgb(67, 111, 147)) { openCsvPicker() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         pageContent.addView(actionTile("▶  Start auto-dial session", "Call pending contacts one at a time", Color.rgb(28, 104, 224)) { startSession() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -150,7 +152,7 @@ class MainActivity : Activity() {
                 background = rounded(Color.WHITE, 18)
             }
             empty.addView(label("Your list is empty", 17f, ink, true))
-            empty.addView(label("Add a contact or import a CSV file to get started.", 13f, muted, false).apply {
+            empty.addView(label("Add a contact, paste a list from Excel or WhatsApp, or import a CSV file.", 13f, muted, false).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(8), 0, 0)
             })
@@ -188,6 +190,15 @@ class MainActivity : Activity() {
                     background = rounded(statusBackground(contact.status), 30)
                 }
                 card.addView(status)
+                val remove = label("×", 22f, Color.rgb(190, 54, 54), true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), 0, dp(2), 0)
+                    contentDescription = "Remove contact"
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { removeContact(contact) }
+                }
+                card.addView(remove, LinearLayout.LayoutParams(dp(34), dp(44)))
                 listBox.addView(card, matchWrap().apply { bottomMargin = dp(9) })
             }
         }
@@ -226,6 +237,126 @@ class MainActivity : Activity() {
                 if (number.isNotBlank()) { db.add(name.text.toString().trim(), number); refresh() }
                 else toast("Enter a phone number.")
             }.show()
+    }
+
+    private fun showPasteDialog() {
+        val input = EditText(this).apply {
+            hint = "Paste copied rows here…\n\nExcel: Name [tab] Phone\nWhatsApp: Name on one line, number below"
+            minLines = 7
+            maxLines = 12
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(label("Copy multiple rows or a WhatsApp contact list, then paste it below.", 13f, muted, false))
+            addView(input, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(12) })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Paste contacts")
+            .setView(wrapper)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Preview", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsed = PastedContactParser.parse(input.text.toString())
+                if (parsed.isEmpty()) {
+                    toast("No phone numbers found. Paste names and numbers, then try again.")
+                } else {
+                    dialog.dismiss()
+                    showPastePreview(parsed.toMutableList())
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showPastePreview(entries: MutableList<PastedContactParser.Entry>) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        content.addView(label("Review the contacts. Tap × to remove any number before importing.", 13f, muted, false))
+        val scroll = ScrollView(this)
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        entries.forEachIndexed { index, entry ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(6), dp(10))
+                background = rounded(Color.WHITE, 12)
+            }
+            val detail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            detail.addView(label(entry.name, 14f, ink, true))
+            detail.addView(label(entry.phone, 13f, muted, false).apply { setPadding(0, dp(3), 0, 0) })
+            row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label("×", 22f, Color.rgb(190, 54, 54), true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), 0, dp(8), 0)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    entries.removeAt(index)
+                    showPastePreview(entries)
+                }
+            }, LinearLayout.LayoutParams(dp(42), dp(46)))
+            rows.addView(row, matchWrap().apply { bottomMargin = dp(7) })
+        }
+        scroll.addView(rows)
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Preview · \${entries.size} contacts")
+            .setView(content)
+            .setNegativeButton("Back", null)
+            .setPositiveButton("Add contacts", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (entries.isEmpty()) {
+                    toast("List is empty. Nothing to import.")
+                    return@setOnClickListener
+                }
+                val existing = db.all().map { it.phone.filter(Char::isDigit) }.toMutableSet()
+                var added = 0
+                entries.forEach { entry ->
+                    val digits = entry.phone.filter(Char::isDigit)
+                    if (digits !in existing) {
+                        db.add(entry.name, entry.phone)
+                        existing.add(digits)
+                        added++
+                    }
+                }
+                dialog.dismiss()
+                toast("Added $added contacts. Existing duplicate numbers were skipped.")
+                refresh()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun removeContact(contact: Contact) {
+        if (QueueEngine.currentId(this) == contact.id) {
+            toast("This contact is currently being called. Remove it after the call finishes.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Remove contact?")
+            .setMessage("Remove \${contact.name} · \${contact.phone} from the calling list?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove") { _, _ ->
+                db.delete(contact.id)
+                refresh()
+                toast("Contact removed from the calling list.")
+            }
+            .show()
     }
 
     private fun startSession() {
