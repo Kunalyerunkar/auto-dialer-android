@@ -115,6 +115,10 @@ class MainActivity : Activity() {
         }, weighted().apply { leftMargin = dp(10) })
         pageContent.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
+        pageContent.addView(actionTile("▤  Call history", "View recent incoming, outgoing and missed calls", Color.rgb(75, 92, 122)) {
+            startActivity(Intent(this, CallHistoryActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
         pageContent.addView(sectionTitle("Calling list", "Tap any contact to update its call outcome"), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(26); bottomMargin = dp(12)
         })
