@@ -1,12 +1,14 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.9.1 – Flexible Contact Entry**
+**Version 0.10.0 – Optional Office Mode preview**
 
 A free, local-first Android app for sequentially calling a user-managed list of contacts. Contact data is stored locally in SQLite. No account, paid API, cloud service, or subscription is used. Normal mobile carrier charges may apply.
 
-## Current release: Standard Mode only
+## Calling modes
 
-The default-dialer / Office Mode implementation has been removed from the installed app and manifest. RingFlow does not ask to become the default Phone app, register as a dialer candidate, provide a dial pad to Android, or request call-log access. The previous in-call service, call UI and call-history source files are retained as inactive engineering material for a possible future release; they are not declared in the manifest and are not part of the current app flow.
+- **Standard Mode:** The normal queue/contact workflow uses the phone app already selected on the device. RingFlow does not need to be the default Phone app.
+- **Optional Office Mode preview:** The app now exposes an explicit Android `ROLE_DIALER` request. The user must approve the system prompt. A basic `ACTION_DIAL` keypad and an `InCallService` with incoming/ongoing call controls are registered for this role. To switch back, use the Office Mode tile and choose the original Phone app in Android's Default apps settings. RingFlow does not silently change the default app.
+- Office Mode is a preview and still requires physical-device validation across Android 10–16 and OEM dialers before it should be relied on for everyday incoming calls. Emergency calls continue to use the phone's preloaded dialer.
 
 ## Included
 - Manual contact entry with an optional name; a phone number alone is accepted.
@@ -53,6 +55,7 @@ A future version may reintroduce a complete, separately tested default-dialer im
 
 ## Known limitations / next engineering work
 - Standard Android phone-state callbacks do not expose a dependable per-call disconnect reason to an ordinary third-party app. The app must not claim a call connected unless it can observe that reliably.
+- Office Mode's `InCallService` outcome detection is more detailed, but some disconnect causes remain ambiguous and are marked Needs Review. The default-dialer role request can still be refused by Android or an OEM build.
 - Improve recovery when an outgoing attempt never produces an OFFHOOK callback.
 - Add robust queue recovery after process death, failed call launch and permission changes.
 - Verify call outcome behaviour on Android 10–16 and Infinix XOS / GT 30 Pro.
