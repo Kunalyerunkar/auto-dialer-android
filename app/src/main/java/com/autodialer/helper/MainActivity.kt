@@ -3,7 +3,6 @@ package com.autodialer.helper
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -18,7 +17,6 @@ class MainActivity : Activity() {
     private lateinit var summary: TextView
     private val csvRequest = 42
     private val permissionRequest = 41
-    private val roleRequest = 43
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +42,6 @@ class MainActivity : Activity() {
         row.addView(button("Add contact") { showAddDialog() }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(button("Import CSV") { openCsvPicker() }, LinearLayout.LayoutParams(0, -2, 1f))
         outer.addView(row)
-        outer.addView(button("Set as default dialer") { requestDialerRole() })
         outer.addView(button("Start auto-dial session") { startSession() })
         outer.addView(button("Pause session") { QueueEngine.pause(this); toast("Session paused."); refresh() })
         outer.addView(button("Reset statuses") { QueueEngine.pause(this); db.resetPending(); refresh() })
@@ -102,6 +99,9 @@ class MainActivity : Activity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.CALL_PHONE)
         }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.READ_PHONE_STATE)
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -110,9 +110,6 @@ class MainActivity : Activity() {
 
     private fun startSession() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) { requestCallPermission(); toast("Allow phone permission, then start again."); return }
-        if (android.os.Build.VERSION.SDK_INT >= 29 && !getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)) {
-            toast("Set Auto Call Helper as the default dialer first."); requestDialerRole(); return
-        }
         if (db.nextPending() == null) { toast("No pending contacts. Add contacts or reset statuses."); return }
         QueueEngine.start(this)
         refresh()
@@ -138,7 +135,6 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == csvRequest && resultCode == RESULT_OK) data?.data?.let { importCsv(it) }
-        if (requestCode == roleRequest && resultCode == RESULT_OK) toast("Default dialer role granted.")
     }
 
     private fun importCsv(uri: Uri) {
