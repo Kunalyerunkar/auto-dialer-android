@@ -39,6 +39,8 @@ class ContactDb(context: Context) : SQLiteOpenHelper(context, "autocall.db", nul
         writableDatabase.update("contacts", values, "id=?", arrayOf(id.toString()))
     }
 
+    fun delete(id: Long) { writableDatabase.delete("contacts", "id=?", arrayOf(id.toString())) }
+
     fun resetPending() { writableDatabase.execSQL("UPDATE contacts SET status='Pending'") }
     fun clearAll() { writableDatabase.delete("contacts", null, null) }
 }
