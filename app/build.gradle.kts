@@ -15,8 +15,8 @@ android {
         applicationId = "com.autodialer.helper"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.9.1-flexible-contacts"
+        versionCode = 13
+        versionName = "0.10.0-office-mode-preview"
     }
 }
 
