@@ -222,7 +222,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
         }
-        val name = EditText(this).apply { hint = "Contact name"; isSingleLine = true }
+        val name = EditText(this).apply { hint = "Contact name (optional)"; isSingleLine = true }
         val phone = EditText(this).apply {
             hint = "Phone number"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
@@ -392,10 +392,18 @@ class MainActivity : Activity() {
             stream.bufferedReader().useLines { lines ->
                 lines.drop(1).forEach { line ->
                     val parts = parseCsvRow(line)
-                    if (parts.size >= 2) {
-                        val name = parts[0].trim()
-                        val phone = parts[1].trim()
-                        if (phone.isNotBlank()) { db.add(name, phone); count++ }
+                    if (parts.isNotEmpty()) {
+                        // Accept both Name,Phone rows and number-only CSV rows.
+                        val name: String
+                        val phone: String
+                        if (parts.size >= 2) {
+                            name = parts[0].trim()
+                            phone = parts[1].trim()
+                        } else {
+                            name = ""
+                            phone = parts[0].trim()
+                        }
+                        if (phone.any(Char::isDigit)) { db.add(name, phone); count++ }
                     }
                 }
             }
