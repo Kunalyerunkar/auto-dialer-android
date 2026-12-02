@@ -15,8 +15,8 @@ android {
         applicationId = "com.autodialer.helper"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.9.0-paste-contacts"
+        versionCode = 12
+        versionName = "0.9.1-flexible-contacts"
     }
 }
 
