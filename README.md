@@ -1,6 +1,6 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.4.0 – RingFlow test build**
+**Version 0.5.0 – Optional Office Mode preview**
 
 A free, local-first Android project for sequentially calling a user-managed list of contacts. Contact data is stored in a local SQLite database. No account, paid API, cloud service, or subscription is used by the app. Normal mobile carrier charges may apply.
 
@@ -17,7 +17,10 @@ A free, local-first Android project for sequentially calling a user-managed list
 - Tracks multiple Telecom calls and pauses rather than starting another queued call while any call remains active.
 - Incoming calls pause the queue.
 - CSV parser supports quoted commas and escaped double quotes.
-- Default-dialer role request, dial-pad entry and basic incoming/ongoing call UI.
+- Optional Android default-dialer role request through RoleManager (Office Mode).
+- Standard Mode remains available without becoming the default dialer.
+- Android Default apps settings guidance for switching back to the user's personal Phone app.
+- Dial-pad entry and basic incoming/ongoing call UI for Office Mode.
 
 ## Build status
 This repository contains an engineering preview and a GitHub Actions workflow to assemble a debug APK. It is not yet a production-ready dialer. The build has not yet been verified by a completed CI run. A successful compilation would still not prove real SIM-call behaviour.
@@ -32,13 +35,18 @@ This repository contains an engineering preview and a GitHub Actions workflow to
 ## First-run test procedure
 1. Install only on a spare/test phone or emulator with telephony support.
 2. Open the app and grant the phone-call permission.
-3. Tap **Set as default dialer** and accept the Android system prompt only if comfortable replacing the current phone app.
+3. Standard Mode does not require changing the default Phone app. To test optional Office Mode, tap **Enable Office Mode** and accept Android's system role prompt only if you want RingFlow to become the default Phone app.
 4. Add one test number belonging to you or a consenting tester.
 5. Test one call first. Verify incoming-call UI, answer/decline, end-call handling and queue pause behaviour before adding more contacts.
 6. Test dual-SIM selection, call waiting and reboot/process recovery separately.
 
 ## Safety and privacy
 Use only for people and numbers you are authorised to call. Follow applicable Indian telecom, privacy, consent and Do-Not-Disturb/telemarketing rules. Do not use for unsolicited bulk calling. The app does not bypass Android call controls. Stop the session if call state is uncertain.
+
+## Office Mode behaviour
+- Office Mode is opt-in; the app requests `RoleManager.ROLE_DIALER` only after the user taps Enable Office Mode.
+- To switch back, use Android **Settings → Apps → Default apps → Phone app** and select the personal dialer. Android owns the role selection; RingFlow cannot silently assign another app.
+- The Office Mode UI is an engineering preview. Verify the full incoming/outgoing call experience and Android dialer qualification on physical devices before relying on it.
 
 ## Remaining engineering work
 - Run CI build and fix any compiler or packaging errors.
