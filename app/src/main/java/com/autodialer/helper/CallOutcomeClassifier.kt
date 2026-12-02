@@ -13,7 +13,8 @@ object CallOutcomeClassifier {
         if (wasActive) return "Connected"
 
         return when (code) {
-            DisconnectCause.REMOTE -> "Not Answered"
+            // REMOTE can mean rejected, unanswered, or simply ended by the other party.
+            // Keep it reviewable rather than guessing "Not Answered".
             DisconnectCause.ERROR,
             DisconnectCause.RESTRICTED,
             DisconnectCause.CONNECTION_MANAGER_NOT_SUPPORTED -> "Failed"
