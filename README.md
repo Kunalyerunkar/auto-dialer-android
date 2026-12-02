@@ -1,6 +1,6 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.9.0 – Standard Mode with Paste Contacts**
+**Version 0.9.1 – Flexible Contact Entry**
 
 A free, local-first Android app for sequentially calling a user-managed list of contacts. Contact data is stored locally in SQLite. No account, paid API, cloud service, or subscription is used. Normal mobile carrier charges may apply.
 
@@ -9,11 +9,12 @@ A free, local-first Android app for sequentially calling a user-managed list of 
 The default-dialer / Office Mode implementation has been removed from the installed app and manifest. RingFlow does not ask to become the default Phone app, register as a dialer candidate, provide a dial pad to Android, or request call-log access. The previous in-call service, call UI and call-history source files are retained as inactive engineering material for a possible future release; they are not declared in the manifest and are not part of the current app flow.
 
 ## Included
-- Manual contact entry.
+- Manual contact entry with an optional name; a phone number alone is accepted.
 - Paste multiple contacts copied from Excel (tab-separated rows) or WhatsApp text (name and number on the same or adjacent lines).
-- Preview pasted contacts before import, remove individual entries from the preview, and skip duplicate numbers.
+- Preview pasted contacts before import, remove individual entries from the preview, and skip duplicate numbers. Number-only pasted lists are accepted and displayed as Unknown.
 - Remove individual contacts from the calling list; the contact currently being called is protected until the call ends.
-- UTF-8 CSV import (Name,Phone columns). Native .xlsx file selection is not included; copy cells from Excel and paste them directly, or save a workbook as CSV UTF-8.
+- UTF-8 CSV import supports Name,Phone rows or number-only rows (with or without a header). Native .xlsx file selection is not included; copy cells from Excel and paste them directly, or save a workbook as CSV UTF-8.
+- Remove individual contacts from the calling list at any time, except the contact currently in an active queued call.
 - Local SQLite contact storage.
 - Start and pause queue.
 - Reset contact outcomes to Pending.
