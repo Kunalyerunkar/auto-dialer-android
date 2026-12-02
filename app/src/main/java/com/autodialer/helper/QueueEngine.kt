@@ -73,12 +73,14 @@ object QueueEngine {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         val l = object : PhoneStateListener() {
             override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                if (!isRunning(context)) return
+                if (!isRunning(context) && !handlingCall) return
                 when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> pause(context)
                     TelephonyManager.CALL_STATE_OFFHOOK -> {
-                        if (currentId(context) > 0) sawOffhook = true
-                        handlingCall = true
+                        if (currentId(context) > 0) {
+                            sawOffhook = true
+                            handlingCall = true
+                        }
                     }
                     TelephonyManager.CALL_STATE_IDLE -> {
                         if (handlingCall && sawOffhook && currentId(context) > 0) {
@@ -87,7 +89,7 @@ object QueueEngine {
                             val id = currentId(context)
                             ContactDb(context).updateStatus(id, "Needs Review")
                             clearCurrent(context)
-                            scheduleNext(context)
+                            if (isRunning(context)) scheduleNext(context)
                         }
                     }
                 }
@@ -145,27 +147,14 @@ object QueueEngine {
 
     /** Called once from InCallService.onCallRemoved for the matching queued call. */
     fun onTelecomCallRemoved(context: Context, call: Call) {
-        if (!isQueueCallObject(context, call)) return
         val id = currentId(context)
         if (id <= 0L) return
         val wasActive = prefs(context).getBoolean(CURRENT_WAS_ACTIVE, false)
         val cause = call.details.disconnectCause
-        val outcome = classifyDisconnect(cause?.code ?: DisconnectCause.UNKNOWN, wasActive)
+        val outcome = CallOutcomeClassifier.fromDisconnectCode(cause?.code ?: DisconnectCause.UNKNOWN, wasActive)
         ContactDb(context).updateStatus(id, outcome)
         clearCurrent(context)
         if (isRunning(context)) scheduleNext(context)
-    }
-
-    private fun classifyDisconnect(code: Int, wasActive: Boolean): String {
-        if (code == DisconnectCause.BUSY) return "Busy"
-        if (wasActive) return "Connected"
-        return when (code) {
-            DisconnectCause.REMOTE -> "Not Answered"
-            DisconnectCause.ERROR,
-            DisconnectCause.RESTRICTED,
-            DisconnectCause.CONNECTION_MANAGER_NOT_SUPPORTED -> "Failed"
-            else -> "Needs Review"
-        }
     }
 
     private fun clearCurrent(context: Context) {
