@@ -3,7 +3,6 @@ package com.autodialer.helper
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -11,7 +10,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -23,10 +21,8 @@ class MainActivity : Activity() {
     private lateinit var listBox: LinearLayout
     private lateinit var statsPanel: LinearLayout
     private lateinit var sessionBadge: TextView
-    private lateinit var officeModePanel: LinearLayout
     private val csvRequest = 42
     private val permissionRequest = 41
-    private val officeModeRequest = 43
 
     private val navy = Color.rgb(16, 32, 58)
     private val ink = Color.rgb(28, 42, 62)
@@ -38,10 +34,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = ContactDb(this)
-        if (intent?.action == Intent.ACTION_DIAL) {
-            showDialPad(intent.data)
-            return
-        }
         buildScreen()
         refresh()
         requestCallPermission()
@@ -82,14 +74,6 @@ class MainActivity : Activity() {
         header.addView(sessionBadge, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
         pageContent.addView(header, matchWrap())
 
-        officeModePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = rounded(Color.WHITE, 18)
-            elevation = dp(1).toFloat()
-        }
-        pageContent.addView(officeModePanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-
         pageContent.addView(sectionTitle("Overview", "Your calling activity at a glance"), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(24); bottomMargin = dp(12)
         })
@@ -115,10 +99,6 @@ class MainActivity : Activity() {
         }, weighted().apply { leftMargin = dp(10) })
         pageContent.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        pageContent.addView(actionTile("▤  Call history", "View recent incoming, outgoing and missed calls", Color.rgb(75, 92, 122)) {
-            startActivity(Intent(this, CallHistoryActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-
         pageContent.addView(sectionTitle("Calling list", "Tap any contact to update its call outcome"), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(26); bottomMargin = dp(12)
         })
@@ -129,7 +109,6 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         if (!::statsPanel.isInitialized) return
-        renderOfficeModePanel()
         val contacts = db.all()
         val counts = listOf(
             "Total contacts" to contacts.size,
@@ -212,71 +191,6 @@ class MainActivity : Activity() {
                 listBox.addView(card, matchWrap().apply { bottomMargin = dp(9) })
             }
         }
-    }
-
-    /** Optional Android default-phone role. Standard mode remains available without it. */
-    private fun renderOfficeModePanel() {
-        if (!::officeModePanel.isInitialized) return
-        officeModePanel.removeAllViews()
-        val roleManager = getSystemService(RoleManager::class.java)
-        val roleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true
-        val roleHeld = roleAvailable && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-        officeModePanel.addView(label("OFFICE MODE", 11f, blue, true).apply { letterSpacing = 0.12f })
-        officeModePanel.addView(label(
-            if (roleHeld) "Office calling is enabled" else "Use RingFlow as your office phone (optional)",
-            16f, ink, true
-        ).apply { setPadding(0, dp(6), 0, dp(4)) })
-        officeModePanel.addView(label(
-            if (!roleAvailable) "This Android device does not offer the dialer role. Standard calling-list features remain available."
-            else if (roleHeld) "RingFlow is currently the default Phone app. You can switch back in Android settings at any time."
-            else "Standard mode works without changing your default Phone app. Enable this only if you want RingFlow to handle calls.",
-            12f, muted, false
-        ).apply { setPadding(0, 0, 0, dp(12)) })
-        val action = when {
-            !roleAvailable -> "Office Mode unavailable"
-            roleHeld -> "Switch back to personal Phone app"
-            else -> "Enable Office Mode"
-        }
-        val tile = actionTile(action, if (roleHeld) "Choose your preferred Phone app in Android settings" else "Android will ask you to approve the change", if (roleHeld) Color.rgb(88, 103, 126) else blue) {
-            if (!roleAvailable) {
-                toast("The Android dialer role is unavailable on this device.")
-            } else if (roleHeld) {
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                    toast("In Default apps, choose Phone and select your personal dialer.")
-                } catch (_: Exception) {
-                    toast("Open Android Settings → Apps → Default apps → Phone app.")
-                }
-            } else {
-                try {
-                    startActivityForResult(roleManager!!.createRequestRoleIntent(RoleManager.ROLE_DIALER), officeModeRequest)
-                } catch (_: Exception) {
-                    toast("Could not open Android's default Phone app selection.")
-                }
-            }
-        }
-        if (!roleAvailable) tile.alpha = 0.55f
-        officeModePanel.addView(tile, matchWrap())
-        if (roleHeld) {
-            officeModePanel.addView(label("To turn Office Mode off, select your personal Phone app in Android's Default apps settings. Android controls this selection; RingFlow cannot change it silently.", 11f, muted, false)
-                .apply { setPadding(0, dp(9), 0, 0) })
-        }
-    }
-
-    @Deprecated("Legacy role request callback retained for API compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == officeModeRequest) {
-            val roleManager = getSystemService(RoleManager::class.java)
-            if (roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) {
-                toast("Office Mode enabled. RingFlow is now your default Phone app.")
-            } else {
-                toast("Office Mode was not enabled. RingFlow remains available in Standard Mode.")
-            }
-            refresh()
-            return
-        }
-        if (requestCode == csvRequest && resultCode == RESULT_OK) data?.data?.let { importCsv(it) }
     }
 
     private fun showOutcomeDialog(contact: Contact) {
@@ -377,48 +291,6 @@ class MainActivity : Activity() {
         }
         cells.add(cell.toString())
         return cells
-    }
-
-    private fun showDialPad(initialUri: Uri?) {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(30), dp(24), dp(24))
-            setBackgroundColor(page)
-        }
-        root.addView(label("RingFlow", 26f, navy, true))
-        root.addView(label("Enter a number to place a call", 14f, muted, false).apply { setPadding(0, dp(8), 0, dp(20)) })
-        val number = EditText(this).apply {
-            hint = "Phone number"
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-            setText(initialUri?.schemeSpecificPart.orEmpty())
-            textSize = 22f
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(Color.WHITE, 14)
-        }
-        root.addView(number, matchWrap().apply { bottomMargin = dp(18) })
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
-        keys.chunked(3).forEach { rowKeys ->
-            val row = LinearRow()
-            rowKeys.forEach { digit ->
-                row.addView(actionTile(digit, "", Color.WHITE) {
-                    number.append(digit)
-                }.apply { setTextColor(ink); textSize = 21f }, weighted().apply { rightMargin = dp(5); bottomMargin = dp(5) })
-            }
-            root.addView(row, matchWrap())
-        }
-        root.addView(actionTile("Call", "Place this call", blue) {
-            val value = number.text.toString().trim()
-            if (value.isBlank()) { toast("Enter a phone number."); return@actionTile }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                requestCallPermission(); toast("Allow phone permission and try again."); return@actionTile
-            }
-            try {
-                (getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager)
-                    .placeCall(Uri.fromParts("tel", value, null), Bundle())
-            } catch (_: Exception) { toast("Android could not place this call.") }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        setContentView(root)
     }
 
     private fun sectionTitle(title: String, subtitle: String): LinearLayout {
