@@ -15,8 +15,8 @@ android {
         applicationId = "com.autodialer.helper"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1-build-pipeline-preview"
+        versionCode = 5
+        versionName = "0.4.0-ringflow-test"
     }
 }
 

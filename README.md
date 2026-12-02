@@ -1,6 +1,6 @@
-# Auto Dialer – Auto Call Helper
+# RingFlow – Smart Call Queue
 
-**Version 0.3.1 – build-pipeline preview**
+**Version 0.4.0 – RingFlow test build**
 
 A free, local-first Android project for sequentially calling a user-managed list of contacts. Contact data is stored in a local SQLite database. No account, paid API, cloud service, or subscription is used by the app. Normal mobile carrier charges may apply.
 
@@ -9,6 +9,9 @@ A free, local-first Android project for sequentially calling a user-managed list
 - UTF-8 CSV import (Name,Phone columns). Native .xlsx import is not included; save Excel sheets as CSV UTF-8.
 - Local SQLite contact storage.
 - Start and pause queue.
+- Call outcomes: Pending, Calling, Connected, Not Answered, Busy, Failed and Needs Review.
+- Tap any contact to manually correct its call outcome.
+- Completed call attempts are marked Needs Review instead of being incorrectly labelled Attempted.
 - Telecom-based outgoing calls using TelecomManager.placeCall.
 - InCallService call lifecycle callbacks; queue advancement is intended to follow the queue-originated Telecom call's removal.
 - Tracks multiple Telecom calls and pauses rather than starting another queued call while any call remains active.
@@ -42,6 +45,7 @@ Use only for people and numbers you are authorised to call. Follow applicable In
 - Review default-dialer qualification against Android requirements.
 - Verify notification and full-screen intent behaviour across Android versions.
 - Add explicit SIM selection and test dual-SIM devices.
+- Improve call-outcome detection: Android does not reliably expose answered, busy and no-answer results to a non-default dialer, so manual outcome confirmation is currently provided.
 - Add robust queue recovery after process death, call failure and permission changes.
 - Add native .xlsx import, editing/removal, outcomes and consent/follow-up fields.
 - Test on Infinix GT 30 Pro and representative cross-brand devices before claiming compatibility.

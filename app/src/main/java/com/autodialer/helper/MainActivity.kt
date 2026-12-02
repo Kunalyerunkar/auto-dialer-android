@@ -34,7 +34,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 24, 22, 18); setBackgroundColor(0xFFF7F8FA.toInt()) }
-        outer.addView(TextView(this).apply { text = "Auto Dialer – Auto Call Helper"; textSize = 24f; setTextColor(0xFF172033.toInt()) })
+        outer.addView(TextView(this).apply { text = "RingFlow"; textSize = 24f; setTextColor(0xFF172033.toInt()) })
         outer.addView(TextView(this).apply { text = "Call your approved contact list, one call at a time."; textSize = 14f; setTextColor(0xFF667085.toInt()); setPadding(0, 6, 0, 10) })
         summary = TextView(this).apply { textSize = 14f; setTextColor(0xFF344054.toInt()); setPadding(0, 10, 0, 12) }
         outer.addView(summary)
@@ -173,15 +173,38 @@ class MainActivity : Activity() {
     private fun refresh() {
         if (!::summary.isInitialized) return
         val contacts = db.all()
-        val attempted = contacts.count { it.status == "Attempted" }
         val pending = contacts.count { it.status == "Pending" }
         val calling = contacts.count { it.status == "Calling" }
-        summary.text = "Total: ${contacts.size}   Attempted: $attempted   Pending: $pending   Calling: $calling" + if (QueueEngine.isRunning(this)) "\nSession: Running" else "\nSession: Paused"
+        val connected = contacts.count { it.status == "Connected" }
+        val notAnswered = contacts.count { it.status == "Not Answered" }
+        val busy = contacts.count { it.status == "Busy" }
+        val failed = contacts.count { it.status == "Failed" }
+        val review = contacts.count { it.status == "Needs Review" }
+        summary.text = "Total: ${contacts.size}   Pending: $pending   Calling: $calling\nConnected: $connected   Not Answered: $notAnswered   Busy: $busy   Failed: $failed   Needs Review: $review" + if (QueueEngine.isRunning(this)) "\nSession: Running" else "\nSession: Paused"
         listBox.removeAllViews()
         contacts.forEach { contact ->
-            val item = TextView(this).apply { text = "${contact.name}\n${contact.phone}  •  ${contact.status}"; textSize = 15f; setTextColor(0xFF344054.toInt()); setPadding(12, 12, 12, 12); setBackgroundColor(0xFFFFFFFF.toInt()) }
+            val item = TextView(this).apply {
+                text = "${contact.name}\n${contact.phone}  •  ${contact.status}\nTap to update call outcome"
+                textSize = 15f
+                setTextColor(0xFF344054.toInt())
+                setPadding(12, 12, 12, 12)
+                setBackgroundColor(0xFFFFFFFF.toInt())
+                setOnClickListener { showOutcomeDialog(contact) }
+            }
             listBox.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 7 })
         }
+    }
+
+    private fun showOutcomeDialog(contact: Contact) {
+        val outcomes = arrayOf("Pending", "Connected", "Not Answered", "Busy", "Failed", "Needs Review")
+        AlertDialog.Builder(this)
+            .setTitle("Update outcome: ${contact.name}")
+            .setItems(outcomes) { _, which ->
+                db.updateStatus(contact.id, outcomes[which])
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
