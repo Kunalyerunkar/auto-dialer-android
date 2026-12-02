@@ -41,7 +41,7 @@ class DialerActivity : Activity() {
         number = EditText(this).apply {
             hint = "Enter phone number"
             textSize = 23f
-            singleLine = true
+            isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             setText(uri?.schemeSpecificPart.orEmpty())
             gravity = Gravity.CENTER
