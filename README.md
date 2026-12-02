@@ -1,6 +1,6 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.6.0 – Call Outcome Detection preview**
+**Version 0.7.0 – Android 16 dialer readiness preview**
 
 A free, local-first Android project for sequentially calling a user-managed list of contacts. Contact data is stored in a local SQLite database. No account, paid API, cloud service, or subscription is used by the app. Normal mobile carrier charges may apply.
 
@@ -23,7 +23,9 @@ A free, local-first Android project for sequentially calling a user-managed list
 - Optional Android default-dialer role request through RoleManager (Office Mode).
 - Standard Mode remains available without becoming the default dialer.
 - Android Default apps settings guidance for switching back to the user's personal Phone app.
-- Dial-pad entry and basic incoming/ongoing call UI for Office Mode.
+- Dial-pad entry and state-aware incoming/ongoing call UI for Office Mode.
+- Read-only device call history screen, shown only after the user opts into Office Mode and Android grants call-log access.
+- Standard Mode never requests call-log access.
 
 ## Build status
 This repository contains an engineering preview and a GitHub Actions workflow that runs JVM unit tests and assembles a debug APK on pull requests and pushes to main. It is not yet a production-ready dialer. A successful compilation does not prove real SIM-call behaviour.
@@ -54,6 +56,7 @@ Use only for people and numbers you are authorised to call. Follow applicable In
 ## Remaining engineering work
 - Verify the new CI build and fix any compiler or packaging errors.
 - Validate default-dialer qualification and full incoming/ongoing call UI on physical devices.
+- Confirm whether Android 16 / Infinix XOS grants restricted call-log permission to an opted-in default dialer installed from a GitHub APK.
 - Verify notification and full-screen intent behaviour across Android versions and OEMs; the app now checks Android 14+ full-screen-intent access and falls back to a normal call notification.
 - Handle Android 15+ edge-to-edge window insets for the dashboard and in-call UI (target SDK 35).
 - Add explicit SIM selection and test dual-SIM devices.
