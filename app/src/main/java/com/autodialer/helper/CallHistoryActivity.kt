@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.CallLog
 import android.view.Gravity
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
@@ -18,11 +19,12 @@ import java.util.Date
 class CallHistoryActivity : Activity() {
     companion object { private const val REQUEST_CALL_LOG = 71 }
     private lateinit var root: LinearLayout
+    private var permissionRequestAttempted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 28, 24, 24) }
-        setContentView(root)
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
         render()
     }
 
@@ -37,7 +39,12 @@ class CallHistoryActivity : Activity() {
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
             message("Android has not granted RingFlow access to the device call log. This access is optional and is requested only inside Office Mode.")
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALL_LOG), REQUEST_CALL_LOG)
+            if (!permissionRequestAttempted) {
+                permissionRequestAttempted = true
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALL_LOG), REQUEST_CALL_LOG)
+            } else {
+                message("Permission was not granted. You can continue using RingFlow Standard Mode without call-history access.")
+            }
             backAction()
             return
         }
