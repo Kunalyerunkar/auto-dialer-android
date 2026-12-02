@@ -64,7 +64,8 @@ class CallUiActivity : Activity() {
             root.addView(Button(this).apply { text = "Answer"; setOnClickListener { call.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY); render() } })
             root.addView(Button(this).apply { text = "Decline"; setOnClickListener { call.reject(false, null); finish() } })
         } else if (call != null && call.state != Call.STATE_DISCONNECTED) {
-            if (call.details.hasCapability(Call.Details.CAPABILITY_HOLD)) {
+            // Call.can() is the Telecom API for checking whether a call supports a capability.
+            if (call.can(Call.Details.CAPABILITY_HOLD)) {
                 root.addView(Button(this).apply {
                     text = if (call.state == Call.STATE_HOLDING) "Resume call" else "Hold call"
                     setOnClickListener { if (call.state == Call.STATE_HOLDING) call.unhold() else call.hold() }
