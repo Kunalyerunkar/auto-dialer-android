@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CallOutcomeClassifierTest {
-    @Test fun remoteDisconnectBeforeActiveMeansNotAnswered() {
-        assertEquals("Not Answered", CallOutcomeClassifier.fromDisconnectCode(3, false))
+    @Test fun remoteDisconnectBeforeActiveIsAmbiguous() {
+        assertEquals("Needs Review", CallOutcomeClassifier.fromDisconnectCode(3, false))
     }
 
     @Test fun remoteDisconnectAfterActiveMeansConnected() {
