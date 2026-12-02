@@ -1,0 +1,29 @@
+Auto Dialer – Auto Call Helper
+Version: 0.3.1-build-pipeline-preview
+
+Repository source uploaded to: https://github.com/Kunalyerunkar/auto-dialer-android
+
+Source files and build workflow have been committed to the main branch. A push-triggered CI run is expected after the workflow file is committed.
+
+Local validation previously performed:
+- AndroidManifest.xml parsed successfully as XML.
+- Gradle Kotlin DSL files checked for expected plugin and SDK configuration.
+- Workflow configured for JDK 17, Gradle 8.9, Android SDK 35 and Build Tools 35.0.0.
+- ZIP archive integrity checked.
+
+Not yet verified:
+- Android Gradle compilation and APK assembly.
+- GitHub Actions run result and downloadable artifact.
+- Emulator, SIM, default-dialer role acceptance and physical-device testing.
+- InCallService lifecycle and exact association of an outgoing Telecom call with its queue contact under real device timing.
+
+Build configuration:
+- Android Gradle Plugin: 8.7.3
+- Kotlin Gradle plugin: 2.0.21
+- Gradle (CI): 8.9
+- compileSdk: 35
+- minSdk: 29 (Android 10)
+- targetSdk: 35
+- CI JDK: 17
+
+This remains an engineering preview, not a verified installable APK. Do not install or rely on it until CI compilation succeeds and it is tested on real devices.
