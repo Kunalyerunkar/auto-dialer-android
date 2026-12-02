@@ -1,6 +1,6 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.7.0 – Android 16 dialer readiness preview**
+**Version 0.7.1 – Android 16 dialer readiness preview**
 
 A free, local-first Android project for sequentially calling a user-managed list of contacts. Contact data is stored in a local SQLite database. No account, paid API, cloud service, or subscription is used by the app. Normal mobile carrier charges may apply.
 
