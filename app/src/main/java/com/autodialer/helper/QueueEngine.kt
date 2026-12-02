@@ -86,10 +86,7 @@ object QueueEngine {
                         if (handlingCall && sawOffhook && currentId(context) > 0) {
                             handlingCall = false
                             sawOffhook = false
-                            val id = currentId(context)
-                            ContactDb(context).updateStatus(id, "Needs Review")
-                            clearCurrent(context)
-                            if (isRunning(context)) scheduleNext(context)
+                            finishStandardCall(context)
                         }
                     }
                 }
@@ -129,6 +126,8 @@ object QueueEngine {
                 addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            // Recover if an OEM misses the final phone-state callback.
+            scheduleIdleRecovery(context, contact.id, 15_000L)
         } catch (_: Exception) {
             db.updateStatus(contact.id, "Pending")
             clearCurrent(context)
@@ -155,6 +154,34 @@ object QueueEngine {
         ContactDb(context).updateStatus(id, outcome)
         clearCurrent(context)
         if (isRunning(context)) scheduleNext(context)
+    }
+
+    private fun finishStandardCall(context: Context) {
+        val id = currentId(context)
+        if (id <= 0L) return
+        val contact = ContactDb(context).all().firstOrNull { it.id == id }
+        if (contact?.status == "Calling") ContactDb(context).updateStatus(id, "Needs Review")
+        handlingCall = false
+        sawOffhook = false
+        clearCurrent(context)
+        if (isRunning(context)) scheduleNext(context)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun scheduleIdleRecovery(context: Context, contactId: Long, delay: Long) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (currentId(context) != contactId) return@postDelayed
+            val state = try {
+                (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState
+            } catch (_: SecurityException) {
+                return@postDelayed
+            }
+            if (state == TelephonyManager.CALL_STATE_IDLE) {
+                finishStandardCall(context)
+            } else {
+                scheduleIdleRecovery(context, contactId, 10_000L)
+            }
+        }, delay)
     }
 
     private fun clearCurrent(context: Context) {
