@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.Settings
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -429,7 +430,15 @@ class MainActivity : Activity() {
             data?.data?.let { importCsv(it) }
         } else if (requestCode == dialerRoleRequest) {
             updateOfficeModeTile()
-            toast(if (resultCode == RESULT_OK) "RingFlow is now the default Phone app." else "Default Phone app was not changed.")
+            if (resultCode == RESULT_OK) {
+                toast("RingFlow is now the default Phone app. Allow call notifications for the incoming-call screen.")
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
+                }
+            } else {
+                toast("Default Phone app was not changed.")
+            }
         }
     }
 
