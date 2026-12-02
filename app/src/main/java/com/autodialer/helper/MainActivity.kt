@@ -46,7 +46,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::statsPanel.isInitialized) refresh()
+        if (::statsPanel.isInitialized) {
+            QueueEngine.recoverIfIdle(this)
+            refresh()
+        }
         updateOfficeModeTile()
     }
 
