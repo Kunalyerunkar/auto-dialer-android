@@ -277,6 +277,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPastePreview(entries: MutableList<PastedContactParser.Entry>) {
+        lateinit var previewDialog: AlertDialog
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(8))
@@ -305,6 +306,7 @@ class MainActivity : Activity() {
                 isFocusable = true
                 setOnClickListener {
                     entries.removeAt(index)
+                    previewDialog.dismiss()
                     showPastePreview(entries)
                 }
             }, LinearLayout.LayoutParams(dp(42), dp(46)))
@@ -312,14 +314,14 @@ class MainActivity : Activity() {
         }
         scroll.addView(rows)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Preview · \${entries.size} contacts")
+        previewDialog = AlertDialog.Builder(this)
+            .setTitle("Preview · ${entries.size} contacts")
             .setView(content)
             .setNegativeButton("Back", null)
             .setPositiveButton("Add contacts", null)
             .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        previewDialog.setOnShowListener {
+            previewDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (entries.isEmpty()) {
                     toast("List is empty. Nothing to import.")
                     return@setOnClickListener
@@ -334,12 +336,12 @@ class MainActivity : Activity() {
                         added++
                     }
                 }
-                dialog.dismiss()
+                previewDialog.dismiss()
                 toast("Added $added contacts. Existing duplicate numbers were skipped.")
                 refresh()
             }
         }
-        dialog.show()
+        previewDialog.show()
     }
 
     private fun removeContact(contact: Contact) {
@@ -349,7 +351,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Remove contact?")
-            .setMessage("Remove \${contact.name} · \${contact.phone} from the calling list?")
+            .setMessage("Remove ${contact.name} · ${contact.phone} from the calling list?")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 db.delete(contact.id)
@@ -372,7 +374,6 @@ class MainActivity : Activity() {
         val needed = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.CALL_PHONE)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.READ_PHONE_STATE)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS)
         if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), permissionRequest)
     }
 
