@@ -11,8 +11,8 @@ A free, local-first Android project for sequentially calling a user-managed list
 - Start and pause queue.
 - Call outcomes: Pending, Calling, Connected, Not Answered, Busy, Failed and Needs Review.
 - Tap any contact to manually correct its call outcome.
-- Completed call attempts are marked Needs Review instead of being incorrectly labelled Attempted.
-- Telecom-based outgoing calls using TelecomManager.placeCall.
+- Standard Mode marks completed attempts Needs Review when Android does not expose a reliable per-call result.
+- Sequential outgoing calls initiated through Android's ACTION_CALL intent.
 - InCallService call lifecycle callbacks connected to the queue for matched outgoing calls.
 - Telecom disconnect classification: Connected, Not Answered, Busy, Failed or Needs Review.
 - Conservative outcome mapping based on whether the call reached Telecom STATE_ACTIVE.
@@ -57,7 +57,6 @@ Use only for people and numbers you are authorised to call. Follow applicable In
 - Verify notification and full-screen intent behaviour across Android versions and OEMs.
 - Add explicit SIM selection and test dual-SIM devices.
 - Improve Standard Mode recovery when an outgoing attempt never produces an OFFHOOK callback; ambiguous outcomes must remain Needs Review.
-- Add robust queue recovery after process death, call failure and permission changes.
 - Add robust queue recovery after process death, call failure and permission changes.
 - Add native .xlsx import, editing/removal, outcomes and consent/follow-up fields.
 - Test on Infinix GT 30 Pro and representative cross-brand devices before claiming compatibility.
