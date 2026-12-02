@@ -156,6 +156,18 @@ object QueueEngine {
         if (isRunning(context)) scheduleNext(context)
     }
 
+    @Suppress("DEPRECATION")
+    fun recoverIfIdle(context: Context) {
+        val id = currentId(context)
+        if (id <= 0L) return
+        val state = try {
+            (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState
+        } catch (_: SecurityException) {
+            return
+        }
+        if (state == TelephonyManager.CALL_STATE_IDLE) finishStandardCall(context)
+    }
+
     private fun finishStandardCall(context: Context) {
         val id = currentId(context)
         if (id <= 0L) return
