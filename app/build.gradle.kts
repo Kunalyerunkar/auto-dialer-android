@@ -15,8 +15,8 @@ android {
         applicationId = "com.autodialer.helper"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.7.0-android16-dialer-preview"
+        versionCode = 9
+        versionName = "0.7.1-android16-dialer-preview"
     }
 }
 
