@@ -59,7 +59,7 @@ object QueueEngine {
                             handlingCall = false
                             sawOffhook = false
                             val id = currentId(context)
-                            ContactDb(context).updateStatus(id, "Attempted")
+                            ContactDb(context).updateStatus(id, "Needs Review")
                             prefs(context).edit().putLong(CURRENT_ID, -1L).apply()
                             Handler(Looper.getMainLooper()).postDelayed({
                                 if (isRunning(context)) dialNext(context)
@@ -87,6 +87,8 @@ object QueueEngine {
             prefs(context).edit().putBoolean(ACTIVE, false).putLong(CURRENT_ID, -1L).apply()
             return
         }
+        // Android does not reliably expose answered, busy or no-answer outcomes to a non-default dialer.
+        // Keep the contact in Calling until the call ends, then require outcome review.
         db.updateStatus(contact.id, "Calling")
         prefs(context).edit().putLong(CURRENT_ID, contact.id).apply()
         sawOffhook = false
