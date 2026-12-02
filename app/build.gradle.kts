@@ -15,11 +15,12 @@ android {
         applicationId = "com.autodialer.helper"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.0-office-mode-preview"
+        versionCode = 7
+        versionName = "0.6.0-call-outcome-preview"
     }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    testImplementation("junit:junit:4.13.2")
 }
