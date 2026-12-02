@@ -4,94 +4,108 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Bundle
 import android.os.Handler
-import android.telecom.Call
-import android.telecom.TelecomManager
+import android.os.Looper
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
-/** Sequential queue. It advances only after the exact queue-originated Telecom call is removed. */
+/**
+ * Queue for ordinary phone apps. The system Phone app remains the call UI.
+ * READ_PHONE_STATE lets us detect OFFHOOK -> IDLE and advance the queue.
+ */
 object QueueEngine {
     private const val PREFS = "dial_queue"
     private const val ACTIVE = "session_active"
     private const val CURRENT_ID = "current_contact_id"
-    private const val QUEUE_CALL = "queue_call_in_progress"
-    @Volatile private var queueCall: Call? = null
+    private var telephony: TelephonyManager? = null
+    private var listener: PhoneStateListener? = null
+    private var sawOffhook = false
+    private var handlingCall = false
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun isRunning(context: Context) = prefs(context).getBoolean(ACTIVE, false)
     fun currentId(context: Context) = prefs(context).getLong(CURRENT_ID, -1L)
-    fun isQueueCall(context: Context) = prefs(context).getBoolean(QUEUE_CALL, false)
-    fun isQueueCallObject(call: Call) = queueCall === call
+    fun isQueueCall(context: Context) = currentId(context) > 0
+    fun isQueueCallObject(call: android.telecom.Call) = false
 
     fun start(context: Context) {
-        if (CallRegistry.hasCall()) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
         prefs(context).edit().putBoolean(ACTIVE, true).apply()
-        dialNext(context)
+        registerPhoneState(context.applicationContext)
+        dialNext(context.applicationContext)
     }
 
     fun pause(context: Context) {
         prefs(context).edit().putBoolean(ACTIVE, false).apply()
     }
 
-    fun stopForIncomingCall(context: Context) {
-        pause(context)
-    }
+    fun stopForIncomingCall(context: Context) { pause(context) }
 
-    fun onCallAdded(context: Context, call: Call) {
-        if (call.details.callDirection == Call.Details.DIRECTION_INCOMING) {
-            stopForIncomingCall(context)
-        } else if (isQueueCall(context) && queueCall == null) {
-            // The first outgoing call created after the queue sets its in-progress marker belongs to it.
-            queueCall = call
+    private fun registerPhoneState(context: Context) {
+        if (telephony != null) return
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        val l = object : PhoneStateListener() {
+            override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                if (!isRunning(context)) return
+                when (state) {
+                    TelephonyManager.CALL_STATE_RINGING -> pause(context)
+                    TelephonyManager.CALL_STATE_OFFHOOK -> {
+                        if (currentId(context) > 0) sawOffhook = true
+                        handlingCall = true
+                    }
+                    TelephonyManager.CALL_STATE_IDLE -> {
+                        if (handlingCall && sawOffhook && currentId(context) > 0) {
+                            handlingCall = false
+                            sawOffhook = false
+                            val id = currentId(context)
+                            ContactDb(context).updateStatus(id, "Attempted")
+                            prefs(context).edit().putLong(CURRENT_ID, -1L).apply()
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                if (isRunning(context)) dialNext(context)
+                            }, 1800L)
+                        }
+                    }
+                }
+            }
         }
+        telephony = tm
+        listener = l
+        @Suppress("DEPRECATION")
+        tm.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
     }
 
     fun dialNext(context: Context) {
         if (!isRunning(context)) return
-        if (CallRegistry.hasCall()) {
-            // Never place a second call while Telecom reports any active/ringing call.
-            pause(context)
-            return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            pause(context); return
         }
         val db = ContactDb(context)
         val contact = db.nextPending()
         if (contact == null) {
-            prefs(context).edit().putBoolean(ACTIVE, false).putLong(CURRENT_ID, -1L).putBoolean(QUEUE_CALL, false).apply()
-            queueCall = null
-            return
-        }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            pause(context)
+            prefs(context).edit().putBoolean(ACTIVE, false).putLong(CURRENT_ID, -1L).apply()
             return
         }
         db.updateStatus(contact.id, "Calling")
-        queueCall = null
-        prefs(context).edit().putLong(CURRENT_ID, contact.id).putBoolean(QUEUE_CALL, true).apply()
+        prefs(context).edit().putLong(CURRENT_ID, contact.id).apply()
+        sawOffhook = false
+        handlingCall = false
         try {
-            val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            telecom.placeCall(Uri.fromParts("tel", contact.phone, null), Bundle())
-        } catch (_: SecurityException) {
-            db.updateStatus(contact.id, "Pending")
-            prefs(context).edit().putLong(CURRENT_ID, -1L).putBoolean(QUEUE_CALL, false).putBoolean(ACTIVE, false).apply()
+            val intent = android.content.Intent(android.content.Intent.ACTION_CALL).apply {
+                data = Uri.fromParts("tel", contact.phone, null)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         } catch (_: Exception) {
             db.updateStatus(contact.id, "Pending")
-            prefs(context).edit().putLong(CURRENT_ID, -1L).putBoolean(QUEUE_CALL, false).putBoolean(ACTIVE, false).apply()
+            prefs(context).edit().putLong(CURRENT_ID, -1L).putBoolean(ACTIVE, false).apply()
         }
     }
 
-    /** Called for each Telecom call; only the queue's own call may advance the list. */
-    fun onCallRemoved(context: Context, call: Call, wasQueueCall: Boolean) {
-        if (!wasQueueCall || queueCall !== call) return
-        queueCall = null
-        val prefs = prefs(context)
-        val id = prefs.getLong(CURRENT_ID, -1L)
-        if (id > 0) ContactDb(context).updateStatus(id, "Attempted")
-        prefs.edit().putLong(CURRENT_ID, -1L).putBoolean(QUEUE_CALL, false).apply()
-        if (isRunning(context)) {
-            Handler(context.mainLooper).postDelayed({
-                if (CallRegistry.hasCall()) pause(context) else dialNext(context)
-            }, 1800L)
-        }
+    fun onCallAdded(context: Context, call: android.telecom.Call) {
+        if (call.details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING) pause(context)
     }
+
+    fun onCallRemoved(context: Context, call: android.telecom.Call, wasQueueCall: Boolean) { }
 }
