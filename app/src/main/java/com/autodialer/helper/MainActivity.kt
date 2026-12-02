@@ -390,7 +390,17 @@ class MainActivity : Activity() {
             val stream = contentResolver.openInputStream(uri) ?: throw IllegalStateException("No stream")
             var count = 0
             stream.bufferedReader().useLines { lines ->
-                lines.drop(1).forEach { line ->
+                val iterator = lines.iterator()
+                if (iterator.hasNext()) {
+                    val first = iterator.next()
+                    val header = first.lowercase()
+                    val hasHeader = header.contains("name") || header.contains("phone") ||
+                        header.contains("mobile") || header.contains("number")
+                    val dataLines = sequence {
+                        if (!hasHeader) yield(first)
+                        while (iterator.hasNext()) yield(iterator.next())
+                    }
+                    dataLines.forEach { line ->
                     val parts = parseCsvRow(line)
                     if (parts.isNotEmpty()) {
                         // Accept both Name,Phone rows and number-only CSV rows.
@@ -404,6 +414,7 @@ class MainActivity : Activity() {
                             phone = parts[0].trim()
                         }
                         if (phone.any(Char::isDigit)) { db.add(name, phone); count++ }
+                    }
                     }
                 }
             }
