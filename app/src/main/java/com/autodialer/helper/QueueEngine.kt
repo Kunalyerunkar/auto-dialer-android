@@ -6,18 +6,25 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.telecom.Call
+import android.telecom.DisconnectCause
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
 /**
- * Queue for ordinary phone apps. The system Phone app remains the call UI.
- * READ_PHONE_STATE lets us detect OFFHOOK -> IDLE and advance the queue.
+ * Sequential calling queue.
+ *
+ * Standard Mode uses public telephony state only and deliberately records ambiguous
+ * completions as Needs Review. Office Mode can use Telecom's per-call disconnect
+ * cause and active-state history for a more precise result.
  */
 object QueueEngine {
     private const val PREFS = "dial_queue"
     private const val ACTIVE = "session_active"
     private const val CURRENT_ID = "current_contact_id"
+    private const val CURRENT_WAS_ACTIVE = "current_call_was_active"
+
     private var telephony: TelephonyManager? = null
     private var listener: PhoneStateListener? = null
     private var sawOffhook = false
@@ -27,7 +34,26 @@ object QueueEngine {
     fun isRunning(context: Context) = prefs(context).getBoolean(ACTIVE, false)
     fun currentId(context: Context) = prefs(context).getLong(CURRENT_ID, -1L)
     fun isQueueCall(context: Context) = currentId(context) > 0
-    fun isQueueCallObject(call: android.telecom.Call) = false
+
+    private fun normalizeNumber(value: String?): String =
+        value.orEmpty().filter { it.isDigit() }
+
+    private fun numbersMatch(first: String?, second: String?): Boolean {
+        val a = normalizeNumber(first)
+        val b = normalizeNumber(second)
+        if (a.isBlank() || b.isBlank()) return false
+        if (a == b) return true
+        // Mobile networks may expose a country-code-prefixed handle on one side only.
+        return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
+    }
+
+    /** True only for the currently queued outgoing number, not unrelated manual calls. */
+    fun isQueueCallObject(context: Context, call: Call): Boolean {
+        if (currentId(context) <= 0L) return false
+        if (call.details.callDirection != Call.Details.DIRECTION_OUTGOING) return false
+        val contact = ContactDb(context).all().firstOrNull { it.id == currentId(context) } ?: return false
+        return numbersMatch(contact.phone, call.details.handle?.schemeSpecificPart)
+    }
 
     fun start(context: Context) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
@@ -47,12 +73,14 @@ object QueueEngine {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         val l = object : PhoneStateListener() {
             override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                if (!isRunning(context)) return
+                if (!isRunning(context) && !handlingCall) return
                 when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> pause(context)
                     TelephonyManager.CALL_STATE_OFFHOOK -> {
-                        if (currentId(context) > 0) sawOffhook = true
-                        handlingCall = true
+                        if (currentId(context) > 0) {
+                            sawOffhook = true
+                            handlingCall = true
+                        }
                     }
                     TelephonyManager.CALL_STATE_IDLE -> {
                         if (handlingCall && sawOffhook && currentId(context) > 0) {
@@ -60,10 +88,8 @@ object QueueEngine {
                             sawOffhook = false
                             val id = currentId(context)
                             ContactDb(context).updateStatus(id, "Needs Review")
-                            prefs(context).edit().putLong(CURRENT_ID, -1L).apply()
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                if (isRunning(context)) dialNext(context)
-                            }, 1800L)
+                            clearCurrent(context)
+                            if (isRunning(context)) scheduleNext(context)
                         }
                     }
                 }
@@ -77,20 +103,24 @@ object QueueEngine {
 
     fun dialNext(context: Context) {
         if (!isRunning(context)) return
+        if (currentId(context) > 0L) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            pause(context); return
+            pause(context)
+            return
         }
         val db = ContactDb(context)
         val contact = db.nextPending()
         if (contact == null) {
-            prefs(context).edit().putBoolean(ACTIVE, false).putLong(CURRENT_ID, -1L).apply()
+            prefs(context).edit().putBoolean(ACTIVE, false).apply()
+            clearCurrent(context)
             return
         }
-        // Android does not reliably expose answered, busy or no-answer outcomes to a non-default dialer.
-        // Keep the contact in Calling until the call ends, then require outcome review.
         db.updateStatus(contact.id, "Calling")
-        prefs(context).edit().putLong(CURRENT_ID, contact.id).apply()
+        prefs(context).edit()
+            .putLong(CURRENT_ID, contact.id)
+            .putBoolean(CURRENT_WAS_ACTIVE, false)
+            .apply()
         sawOffhook = false
         handlingCall = false
         try {
@@ -101,13 +131,51 @@ object QueueEngine {
             context.startActivity(intent)
         } catch (_: Exception) {
             db.updateStatus(contact.id, "Pending")
-            prefs(context).edit().putLong(CURRENT_ID, -1L).putBoolean(ACTIVE, false).apply()
+            clearCurrent(context)
+            pause(context)
         }
     }
 
-    fun onCallAdded(context: Context, call: android.telecom.Call) {
-        if (call.details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING) pause(context)
+    /** Called by InCallService as Telecom reports the queued outgoing call changing state. */
+    fun onTelecomCallStateChanged(context: Context, call: Call, state: Int) {
+        if (!isQueueCallObject(context, call)) return
+        if (state == Call.STATE_ACTIVE) {
+            prefs(context).edit().putBoolean(CURRENT_WAS_ACTIVE, true).apply()
+            ContactDb(context).updateStatus(currentId(context), "Connected")
+        }
     }
 
-    fun onCallRemoved(context: Context, call: android.telecom.Call, wasQueueCall: Boolean) { }
+    /** Called once from InCallService.onCallRemoved for the matching queued call. */
+    fun onTelecomCallRemoved(context: Context, call: Call) {
+        val id = currentId(context)
+        if (id <= 0L) return
+        val wasActive = prefs(context).getBoolean(CURRENT_WAS_ACTIVE, false)
+        val cause = call.details.disconnectCause
+        val outcome = CallOutcomeClassifier.fromDisconnectCode(cause?.code ?: DisconnectCause.UNKNOWN, wasActive)
+        ContactDb(context).updateStatus(id, outcome)
+        clearCurrent(context)
+        if (isRunning(context)) scheduleNext(context)
+    }
+
+    private fun clearCurrent(context: Context) {
+        prefs(context).edit()
+            .putLong(CURRENT_ID, -1L)
+            .putBoolean(CURRENT_WAS_ACTIVE, false)
+            .apply()
+    }
+
+    private fun scheduleNext(context: Context) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (isRunning(context) && currentId(context) <= 0L) dialNext(context)
+        }, 1800L)
+    }
+
+    fun onCallAdded(context: Context, call: Call) {
+        if (call.details.callDirection == Call.Details.DIRECTION_INCOMING) pause(context)
+    }
+
+    // Kept as a compatibility shim for existing service callers.
+    fun onCallRemoved(context: Context, call: Call, wasQueueCall: Boolean) {
+        if (wasQueueCall) onTelecomCallRemoved(context, call)
+    }
 }

@@ -1,6 +1,6 @@
 # RingFlow – Smart Call Queue
 
-**Version 0.5.0 – Optional Office Mode preview**
+**Version 0.6.0 – Call Outcome Detection preview**
 
 A free, local-first Android project for sequentially calling a user-managed list of contacts. Contact data is stored in a local SQLite database. No account, paid API, cloud service, or subscription is used by the app. Normal mobile carrier charges may apply.
 
@@ -11,9 +11,12 @@ A free, local-first Android project for sequentially calling a user-managed list
 - Start and pause queue.
 - Call outcomes: Pending, Calling, Connected, Not Answered, Busy, Failed and Needs Review.
 - Tap any contact to manually correct its call outcome.
-- Completed call attempts are marked Needs Review instead of being incorrectly labelled Attempted.
-- Telecom-based outgoing calls using TelecomManager.placeCall.
-- InCallService call lifecycle callbacks; queue advancement is intended to follow the queue-originated Telecom call's removal.
+- Standard Mode marks completed attempts Needs Review when Android does not expose a reliable per-call result.
+- Sequential outgoing calls initiated through Android's ACTION_CALL intent.
+- InCallService call lifecycle callbacks connected to the queue for matched outgoing calls.
+- Telecom disconnect classification: Connected, Not Answered, Busy, Failed or Needs Review.
+- Conservative outcome mapping based on whether the call reached Telecom STATE_ACTIVE.
+- Unit tests for disconnect classification.
 - Tracks multiple Telecom calls and pauses rather than starting another queued call while any call remains active.
 - Incoming calls pause the queue.
 - CSV parser supports quoted commas and escaped double quotes.
@@ -23,7 +26,7 @@ A free, local-first Android project for sequentially calling a user-managed list
 - Dial-pad entry and basic incoming/ongoing call UI for Office Mode.
 
 ## Build status
-This repository contains an engineering preview and a GitHub Actions workflow to assemble a debug APK. It is not yet a production-ready dialer. The build has not yet been verified by a completed CI run. A successful compilation would still not prove real SIM-call behaviour.
+This repository contains an engineering preview and a GitHub Actions workflow that runs JVM unit tests and assembles a debug APK on pull requests and pushes to main. It is not yet a production-ready dialer. A successful compilation does not prove real SIM-call behaviour.
 
 ## Build configuration
 - Android Gradle Plugin 8.7.3
@@ -49,14 +52,15 @@ Use only for people and numbers you are authorised to call. Follow applicable In
 - The Office Mode UI is an engineering preview. Verify the full incoming/outgoing call experience and Android dialer qualification on physical devices before relying on it.
 
 ## Remaining engineering work
-- Run CI build and fix any compiler or packaging errors.
-- Review default-dialer qualification against Android requirements.
-- Verify notification and full-screen intent behaviour across Android versions.
+- Verify the new CI build and fix any compiler or packaging errors.
+- Validate default-dialer qualification and full incoming/ongoing call UI on physical devices.
+- Verify notification and full-screen intent behaviour across Android versions and OEMs; the app now checks Android 14+ full-screen-intent access and falls back to a normal call notification.
+- Handle Android 15+ edge-to-edge window insets for the dashboard and in-call UI (target SDK 35).
 - Add explicit SIM selection and test dual-SIM devices.
-- Improve call-outcome detection: Android does not reliably expose answered, busy and no-answer results to a non-default dialer, so manual outcome confirmation is currently provided.
+- Improve Standard Mode recovery when an outgoing attempt never produces an OFFHOOK callback; ambiguous outcomes must remain Needs Review.
 - Add robust queue recovery after process death, call failure and permission changes.
 - Add native .xlsx import, editing/removal, outcomes and consent/follow-up fields.
 - Test on Infinix GT 30 Pro and representative cross-brand devices before claiming compatibility.
 
 ## CI build
-See [BUILD_ON_GITHUB.md](BUILD_ON_GITHUB.md). On pushes to main, GitHub Actions attempts to build the debug APK and uploads it as a 14-day artifact if successful.
+See [BUILD_ON_GITHUB.md](BUILD_ON_GITHUB.md). Pull requests and pushes to main run unit tests and build the debug APK; successful builds upload a 14-day artifact.

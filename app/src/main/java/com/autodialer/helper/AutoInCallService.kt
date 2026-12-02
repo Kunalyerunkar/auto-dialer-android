@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 class AutoInCallService : InCallService() {
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            QueueEngine.onTelecomCallStateChanged(this@AutoInCallService, call, state)
             showCallNotification(call)
         }
     }
@@ -22,20 +23,20 @@ class AutoInCallService : InCallService() {
         CallRegistry.add(call)
         QueueEngine.onCallAdded(this, call)
         call.registerCallback(callback)
-        val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
-        if (incoming) QueueEngine.stopForIncomingCall(this)
+        QueueEngine.onTelecomCallStateChanged(this, call, call.state)
         showCallNotification(call)
     }
 
     override fun onCallRemoved(call: Call) {
+        // Capture the queue match before clearing the active call/contact state.
+        val wasQueueCall = QueueEngine.isQueueCallObject(this, call)
         call.unregisterCallback(callback)
-        val wasQueueCall = QueueEngine.isQueueCallObject(call)
+        QueueEngine.onCallRemoved(this, call, wasQueueCall)
         CallRegistry.remove(call)
         super.onCallRemoved(call)
         val remainingCall = CallRegistry.get()
         if (remainingCall == null) getSystemService(NotificationManager::class.java).cancel(1001)
         else showCallNotification(remainingCall)
-        QueueEngine.onCallRemoved(this, call, wasQueueCall)
     }
 
     private fun showCallNotification(call: Call) {
@@ -47,6 +48,9 @@ class AutoInCallService : InCallService() {
         val intent = Intent(this, CallUiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
+        // Android 14+ lets the user/OEM revoke full-screen intent access.
+        // Keep the high-priority call notification usable when FSI is unavailable.
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()
         val title = call.details.handle?.schemeSpecificPart ?: "Phone call"
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.sym_action_call)
@@ -56,7 +60,7 @@ class AutoInCallService : InCallService() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setContentIntent(pending)
-            .setFullScreenIntent(if (incoming) pending else null, incoming)
+            .setFullScreenIntent(if (incoming && fullScreenAllowed) pending else null, incoming && fullScreenAllowed)
             .build()
         manager.notify(1001, notification)
     }
