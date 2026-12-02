@@ -22,6 +22,13 @@ class PastedContactParserTest {
         assertEquals("Priya Patil", result[1].name)
     }
 
+    @Test fun acceptsNumberOnlyRowsWithoutNames() {
+        val result = PastedContactParser.parse("9876543210\n+91 98765 43211")
+        assertEquals(2, result.size)
+        assertEquals("Unknown", result[0].name)
+        assertEquals("9876543210", result[0].phone)
+    }
+
     @Test fun removesDuplicateNumbersFromPreview() {
         val result = PastedContactParser.parse(
             "Rahul, 9876543210\nPriya, 9876543210"
