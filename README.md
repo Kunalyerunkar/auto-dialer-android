@@ -6,7 +6,7 @@ A free, local-first Android app for sequentially calling a user-managed list of 
 
 ## Calling modes
 
-- **Standard Mode:** The queue/contact workflow uses Android Telecom to place calls through the phone app already selected on the device. RingFlow does not need to be the default Phone app. Outgoing SIM preference can be set to System Default, Ask Every Time, SIM 1 or SIM 2 in Settings. For a specific SIM, RingFlow maps the active subscription to a Telecom `PhoneAccountHandle` and attaches `TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE` to the outgoing call intent. If the selected SIM is inactive or Android does not expose a matching call account, RingFlow stops that call rather than silently using another SIM. Ask Every Time relies on Android's own outgoing-call SIM preference; set that preference to Ask every time in Android SIM settings because apps cannot force the OEM SIM chooser on every device.
+- **Standard Mode:** The queue/contact workflow uses Android Telecom to place calls through the phone app already selected on the device. RingFlow does not need to be the default Phone app. Outgoing SIM preference can be set to System Default, Ask Every Time, SIM 1 or SIM 2 in Settings. For a specific SIM, RingFlow maps the active subscription to a Telecom `PhoneAccountHandle` and attaches `TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE` to the outgoing call intent. If the selected SIM is inactive or Android does not expose a matching call account, RingFlow stops that call rather than silently using another SIM. Ask Every Time relies on Android's own outgoing-call SIM preference; set that preference to Ask every time in Android SIM settings because apps cannot force the OEM SIM chooser on every device. Android 11+ exposes a public subscription-to-PhoneAccount lookup; Android 10 has no equivalent public lookup, so explicit SIM selection works only when that OEM exposes a numeric subscription ID in the account handle and otherwise fails safely.
 - **Optional Office Mode preview:** The app now exposes an explicit Android `ROLE_DIALER` request. The user must approve the system prompt. A basic `ACTION_DIAL` keypad and an `InCallService` with incoming/ongoing call controls are registered for this role. To switch back, use the Office Mode tile and choose the original Phone app in Android's Default apps settings. RingFlow does not silently change the default app.
 - Office Mode is a preview and still requires physical-device validation across Android 10–16 and OEM dialers before it should be relied on for everyday incoming calls. Emergency calls continue to use the phone's preloaded dialer.
 
@@ -60,7 +60,6 @@ A future version may reintroduce a complete, separately tested default-dialer im
 - Add robust queue recovery after process death, failed call launch and permission changes.
 - Verify call outcome behaviour on Android 10–16 and Infinix XOS / GT 30 Pro.
 - Verify dual-SIM selection (SIM 1, SIM 2, Ask Every Time and System Default) on physical devices and confirm OEM-specific SIM chooser behaviour. The app-side Telecom account mapping is implemented on the feature branch; device validation is still required.
-- Verify dual-SIM selection and call waiting.
 - Handle Android 15+ edge-to-edge window insets for target SDK 35.
 - Add native .xlsx file import, contact editing, and consent/follow-up fields.
 
