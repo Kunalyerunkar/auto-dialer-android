@@ -4,11 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
 /**
@@ -104,13 +106,22 @@ object SimSelectionManager {
         return try {
             val telecom = context.getSystemService(TelecomManager::class.java)
                 ?: return "Android Telecom is unavailable. The call was not started."
+            val telephony = context.getSystemService(TelephonyManager::class.java)
             val accountHandle: PhoneAccountHandle? = telecom.callCapablePhoneAccounts.firstNotNullOfOrNull { handle ->
                 val account = telecom.getPhoneAccount(handle)
-                val accountSubscriptionId = account?.extras?.getInt(
-                    PhoneAccount.EXTRA_SUBSCRIPTION_ID,
-                    SubscriptionManager.INVALID_SUBSCRIPTION_ID
-                ) ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
-                if (accountSubscriptionId == active.subscriptionId) handle else null
+                if (account == null || !account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)) {
+                    null
+                } else {
+                    // Public subscription-to-account lookup is available from API 30.
+                    // On Android 10, only use a numeric account ID if the OEM exposes one;
+                    // otherwise fail safely rather than guessing from an ICCID or account order.
+                    val accountSubscriptionId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        telephony?.getSubscriptionId(handle) ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                    } else {
+                        handle.id.toIntOrNull() ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                    }
+                    if (accountSubscriptionId == active.subscriptionId) handle else null
+                }
             }
             if (accountHandle == null) {
                 "Android has not exposed a calling account for ${active.label}. Check that this SIM is enabled for calls. The call was not started."
