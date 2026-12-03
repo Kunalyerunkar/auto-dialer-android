@@ -11,6 +11,27 @@ import android.telecom.InCallService
 import androidx.core.app.NotificationCompat
 
 class AutoInCallService : InCallService() {
+    companion object {
+        @Volatile var activeService: AutoInCallService? = null
+            private set
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        activeService = this
+    }
+
+    override fun onDestroy() {
+        if (activeService === this) activeService = null
+        super.onDestroy()
+    }
+
+    fun setCallMuted(muted: Boolean) { setMuted(muted) }
+    fun setSpeakerEnabled(enabled: Boolean) {
+        setAudioRoute(if (enabled) android.telecom.CallAudioState.ROUTE_SPEAKER
+            else android.telecom.CallAudioState.ROUTE_EARPIECE)
+    }
+
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
             QueueEngine.onTelecomCallStateChanged(this@AutoInCallService, call, state)

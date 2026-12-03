@@ -70,7 +70,19 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(22), dp(22), dp(22))
             background = roundedGradient(intArrayOf(navy, Color.rgb(29, 65, 111)), 24)
         }
-        header.addView(label("RINGFLOW", 12f, cyan, true).apply { letterSpacing = 0.16f })
+        val brandRow = LinearRow()
+        brandRow.addView(label("RINGFLOW", 12f, cyan, true).apply { letterSpacing = 0.16f },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(label("⚙  Settings", 12f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(Color.rgb(61, 82, 111), 24)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Open RingFlow settings"
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        })
+        header.addView(brandRow, matchWrap())
         header.addView(label("Your calls.\nIn a smooth flow.", 27f, Color.WHITE, true).apply {
             setPadding(0, dp(10), 0, dp(6))
         })
