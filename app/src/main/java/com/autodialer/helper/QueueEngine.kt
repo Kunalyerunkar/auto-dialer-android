@@ -125,6 +125,14 @@ object QueueEngine {
                 data = Uri.fromParts("tel", contact.phone, null)
                 addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            val simRoutingError = SimSelectionManager.applyToCallIntent(context, intent)
+            if (simRoutingError != null) {
+                db.updateStatus(contact.id, "Pending")
+                clearCurrent(context)
+                pause(context)
+                android.widget.Toast.makeText(context, simRoutingError, android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
             context.startActivity(intent)
             // Recover if an OEM misses the final phone-state callback.
             scheduleIdleRecovery(context, contact.id, 15_000L)

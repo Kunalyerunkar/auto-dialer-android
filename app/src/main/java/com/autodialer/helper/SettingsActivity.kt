@@ -53,6 +53,11 @@ class SettingsActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
+        section(root, "SIM selection")
+        tile(root, "Outgoing calls · ${SimSelectionManager.summary(this)}",
+            "Choose Android's default SIM, ask every time, or a specific active SIM.") {
+            showSimSelectionDialog()
+        }
         section(root, "Permissions")
         permissionTile(root, "Place calls", Manifest.permission.CALL_PHONE)
         permissionTile(root, "Phone state", Manifest.permission.READ_PHONE_STATE)
@@ -73,6 +78,38 @@ class SettingsActivity : Activity() {
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
         setContentView(scroll)
         contentViewReady = true
+    }
+
+    private fun showSimSelectionDialog() {
+        val activeSims = SimSelectionManager.activeSims(this)
+        val options = mutableListOf<Triple<String, String, Int>>()
+        options.add(Triple("System Default · use Android preference", SimSelectionManager.MODE_SYSTEM_DEFAULT,
+            android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID))
+        options.add(Triple("Ask Every Time · use Android SIM prompt", SimSelectionManager.MODE_ASK_EVERY_TIME,
+            android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID))
+        activeSims.filter { it.slotIndex == 0 || it.slotIndex == 1 }.forEach { sim ->
+            val mode = if (sim.slotIndex == 0) SimSelectionManager.MODE_SIM_1 else SimSelectionManager.MODE_SIM_2
+            options.add(Triple(sim.label, mode, sim.subscriptionId))
+        }
+
+        val currentMode = SimSelectionManager.mode(this)
+        val currentSubId = SimSelectionManager.selectedSubscriptionId(this)
+        val selectedIndex = options.indexOfFirst { it.second == currentMode && (it.second == SimSelectionManager.MODE_SYSTEM_DEFAULT ||
+            it.second == SimSelectionManager.MODE_ASK_EVERY_TIME || it.third == currentSubId) }.coerceAtLeast(0)
+        val labels = options.map { it.first }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Outgoing SIM")
+            .setMessage(
+                "For Ask Every Time, Android shows its SIM chooser when the device's outgoing-call preference is also set to Ask every time. Some phone manufacturers may handle this differently."
+            )
+            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                val choice = options[which]
+                SimSelectionManager.saveSelection(this, choice.second, choice.third)
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun section(root: LinearLayout, title: String) {
