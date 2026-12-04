@@ -25,6 +25,9 @@ A free, local-first Android app for sequentially calling a user-managed list of 
 - Sequential outgoing calls initiated through Android's ACTION_CALL intent and the user's existing Phone app.
 - Incoming calls pause the queue when Android reports the ringing state.
 - Standard Mode records completed attempts as Needs Review when Android does not expose a reliable per-call result.
+- The queue advances only after a call-start transition has been observed and the phone returns to idle. An unconfirmed attempt is marked Needs Review and pauses the queue instead of skipping ahead.
+- Each Telecom Call object is associated with the contact ID active when Android reports that call. Late callbacks cannot write an earlier call's result to the next contact.
+- The queue pauses rather than placing a queued call over an unrelated call already in progress.
 - CSV parser supports quoted commas and escaped double quotes.
 - Pasted-contact parser has unit tests for Excel rows, WhatsApp-style name/number lines and duplicate detection.
 - Needs Review screen for manually confirming uncertain outcomes.
@@ -56,7 +59,7 @@ A future version may reintroduce a complete, separately tested default-dialer im
 ## Known limitations / next engineering work
 - Standard Android phone-state callbacks do not expose a dependable per-call disconnect reason to an ordinary third-party app. The app must not claim a call connected unless it can observe that reliably.
 - Office Mode's `InCallService` outcome detection is more detailed, but some disconnect causes remain ambiguous and are marked Needs Review. The default-dialer role request can still be refused by Android or an OEM build.
-- Improve recovery when an outgoing attempt never produces an OFFHOOK callback.
+- If an outgoing attempt never produces an OFFHOOK callback, the delayed recovery path marks it Needs Review and pauses rather than assuming it ended or advancing.
 - Add robust queue recovery after process death, failed call launch and permission changes.
 - Verify call outcome behaviour on Android 10–16 and Infinix XOS / GT 30 Pro.
 - Verify dual-SIM selection (SIM 1, SIM 2, Ask Every Time and System Default) on physical devices and confirm OEM-specific SIM chooser behaviour. The app-side Telecom account mapping is implemented on the feature branch; device validation is still required.
