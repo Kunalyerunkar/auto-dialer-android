@@ -106,6 +106,18 @@ object QueueEngine {
             pause(context)
             return
         }
+        val phoneState = try {
+            (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState
+        } catch (_: SecurityException) {
+            pause(context)
+            return
+        }
+        // Do not start a queued call over an unrelated/manual call already in progress.
+        if (phoneState != TelephonyManager.CALL_STATE_IDLE) {
+            pause(context)
+            return
+        }
+
         val db = ContactDb(context)
         val contact = db.nextPending()
         if (contact == null) {
