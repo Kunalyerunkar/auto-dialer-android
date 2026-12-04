@@ -11,6 +11,7 @@ import android.telecom.DisconnectCause
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import java.util.WeakHashMap
 
 /**
  * Sequential calling queue.
@@ -27,13 +28,17 @@ object QueueEngine {
 
     private var telephony: TelephonyManager? = null
     private var listener: PhoneStateListener? = null
-    private var sawOffhook = false
-    private var handlingCall = false
+    private val standardCallTracker = StandardCallStateTracker()
+    private var recoveryScheduledForId = -1L
+
+    // Bind each Telecom Call object to the contact that was current when Android
+    // delivered onCallAdded. A delayed callback must never use a newer CURRENT_ID.
+    private val telecomCallContactIds = WeakHashMap<Call, Long>()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun isRunning(context: Context) = prefs(context).getBoolean(ACTIVE, false)
     fun currentId(context: Context) = prefs(context).getLong(CURRENT_ID, -1L)
-    fun isQueueCall(context: Context) = currentId(context) > 0
+    fun isQueueCall(context: Context) = currentId(context) > 0L
 
     private fun normalizeNumber(value: String?): String =
         value.orEmpty().filter { it.isDigit() }
@@ -47,13 +52,9 @@ object QueueEngine {
         return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
     }
 
-    /** True only for the currently queued outgoing number, not unrelated manual calls. */
-    fun isQueueCallObject(context: Context, call: Call): Boolean {
-        if (currentId(context) <= 0L) return false
-        if (call.details.callDirection != Call.Details.DIRECTION_OUTGOING) return false
-        val contact = ContactDb(context).all().firstOrNull { it.id == currentId(context) } ?: return false
-        return numbersMatch(contact.phone, call.details.handle?.schemeSpecificPart)
-    }
+    /** True only for a Call object explicitly associated with a queued contact. */
+    fun isQueueCallObject(context: Context, call: Call): Boolean =
+        synchronized(telecomCallContactIds) { telecomCallContactIds.containsKey(call) }
 
     fun start(context: Context) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
@@ -73,21 +74,18 @@ object QueueEngine {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         val l = object : PhoneStateListener() {
             override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                if (!isRunning(context) && !handlingCall) return
+                if (!isRunning(context) && currentId(context) <= 0L) return
                 when (state) {
-                    TelephonyManager.CALL_STATE_RINGING -> pause(context)
+                    TelephonyManager.CALL_STATE_RINGING -> {
+                        if (currentId(context) > 0L) standardCallTracker.onIncomingRinging()
+                        pause(context)
+                    }
                     TelephonyManager.CALL_STATE_OFFHOOK -> {
-                        if (currentId(context) > 0) {
-                            sawOffhook = true
-                            handlingCall = true
-                        }
+                        if (currentId(context) > 0L) standardCallTracker.onOffhook()
                     }
                     TelephonyManager.CALL_STATE_IDLE -> {
-                        if (handlingCall && sawOffhook && currentId(context) > 0) {
-                            handlingCall = false
-                            sawOffhook = false
-                            finishStandardCall(context)
-                        }
+                        val end = standardCallTracker.onIdle()
+                        handleStandardCallEnd(context, end)
                     }
                 }
             }
@@ -100,6 +98,8 @@ object QueueEngine {
 
     fun dialNext(context: Context) {
         if (!isRunning(context)) return
+        // A contact remains locked until its own call has a confirmed end or is
+        // explicitly moved to Needs Review. Never start a second call over it.
         if (currentId(context) > 0L) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -118,8 +118,7 @@ object QueueEngine {
             .putLong(CURRENT_ID, contact.id)
             .putBoolean(CURRENT_WAS_ACTIVE, false)
             .apply()
-        sawOffhook = false
-        handlingCall = false
+        standardCallTracker.reset()
         try {
             val intent = android.content.Intent(android.content.Intent.ACTION_CALL).apply {
                 data = Uri.fromParts("tel", contact.phone, null)
@@ -134,8 +133,9 @@ object QueueEngine {
                 return
             }
             context.startActivity(intent)
-            // Recover if an OEM misses the final phone-state callback.
-            scheduleIdleRecovery(context, contact.id, 15_000L)
+            // If Android never reports the call starting, timeout to Needs Review
+            // and pause; do not mistake an early IDLE state for a completed call.
+            scheduleIdleRecovery(context, contact.id, 20_000L)
         } catch (_: Exception) {
             db.updateStatus(contact.id, "Pending")
             clearCurrent(context)
@@ -145,21 +145,24 @@ object QueueEngine {
 
     /** Called by InCallService as Telecom reports the queued outgoing call changing state. */
     fun onTelecomCallStateChanged(context: Context, call: Call, state: Int) {
-        if (!isQueueCallObject(context, call)) return
+        val associatedId = synchronized(telecomCallContactIds) { telecomCallContactIds[call] } ?: return
+        if (associatedId != currentId(context)) return
         if (state == Call.STATE_ACTIVE) {
             prefs(context).edit().putBoolean(CURRENT_WAS_ACTIVE, true).apply()
-            ContactDb(context).updateStatus(currentId(context), "Connected")
+            ContactDb(context).updateStatus(associatedId, "Connected")
         }
     }
 
-    /** Called once from InCallService.onCallRemoved for the matching queued call. */
+    /** Called once from InCallService.onCallRemoved for the exact Call/contact association. */
     fun onTelecomCallRemoved(context: Context, call: Call) {
-        val id = currentId(context)
-        if (id <= 0L) return
+        val associatedId = synchronized(telecomCallContactIds) { telecomCallContactIds.remove(call) } ?: return
+        // A stale callback for an earlier call must never update the next contact.
+        if (associatedId != currentId(context)) return
+
         val wasActive = prefs(context).getBoolean(CURRENT_WAS_ACTIVE, false)
         val cause = call.details.disconnectCause
         val outcome = CallOutcomeClassifier.fromDisconnectCode(cause?.code ?: DisconnectCause.UNKNOWN, wasActive)
-        ContactDb(context).updateStatus(id, outcome)
+        ContactDb(context).updateStatus(associatedId, outcome)
         clearCurrent(context)
         advanceOrStop(context)
     }
@@ -173,18 +176,56 @@ object QueueEngine {
         } catch (_: SecurityException) {
             return
         }
-        if (state == TelephonyManager.CALL_STATE_IDLE) finishStandardCall(context)
+        if (state == TelephonyManager.CALL_STATE_IDLE) {
+            handleStandardCallEnd(context, standardCallTracker.onIdle())
+            // If no start/end transition was observed, wait a full recovery window.
+            // An immediate IDLE read can happen before ACTION_CALL reaches Telecom.
+            if (currentId(context) == id) scheduleIdleRecovery(context, id, 20_000L)
+        } else {
+            scheduleIdleRecovery(context, id, 20_000L)
+        }
+    }
+
+    private fun handleStandardCallEnd(context: Context, end: StandardCallEnd) {
+        when (end) {
+            StandardCallEnd.COMPLETED -> finishStandardCall(context)
+            StandardCallEnd.INTERRUPTED -> finishInterruptedStandardCall(context)
+            StandardCallEnd.NONE,
+            StandardCallEnd.UNCONFIRMED -> Unit
+        }
     }
 
     private fun finishStandardCall(context: Context) {
         val id = currentId(context)
         if (id <= 0L) return
-        val contact = ContactDb(context).all().firstOrNull { it.id == id }
-        if (contact?.status == "Calling") ContactDb(context).updateStatus(id, "Needs Review")
-        handlingCall = false
-        sawOffhook = false
+        val db = ContactDb(context)
+        val contact = db.all().firstOrNull { it.id == id }
+        // Standard Mode cannot reliably distinguish connected/rejected/no-answer.
+        if (contact?.status == "Calling") db.updateStatus(id, "Needs Review")
         clearCurrent(context)
         advanceOrStop(context)
+    }
+
+    private fun finishInterruptedStandardCall(context: Context) {
+        val id = currentId(context)
+        if (id <= 0L) return
+        val db = ContactDb(context)
+        val contact = db.all().firstOrNull { it.id == id }
+        if (contact?.status == "Calling") db.updateStatus(id, "Needs Review")
+        clearCurrent(context)
+        // An incoming call interrupted the queue. Keep it paused for manual review.
+        pause(context)
+    }
+
+    private fun finishUnconfirmedStandardCall(context: Context) {
+        val id = currentId(context)
+        if (id <= 0L) return
+        val db = ContactDb(context)
+        val contact = db.all().firstOrNull { it.id == id }
+        if (contact?.status == "Calling") db.updateStatus(id, "Needs Review")
+        clearCurrent(context)
+        // No OFFHOOK was observed. Advancing could skip a contact that was never called.
+        pause(context)
     }
 
     private fun advanceOrStop(context: Context) {
@@ -198,15 +239,24 @@ object QueueEngine {
 
     @Suppress("DEPRECATION")
     private fun scheduleIdleRecovery(context: Context, contactId: Long, delay: Long) {
+        if (recoveryScheduledForId == contactId) return
+        recoveryScheduledForId = contactId
         Handler(Looper.getMainLooper()).postDelayed({
+            if (recoveryScheduledForId == contactId) recoveryScheduledForId = -1L
             if (currentId(context) != contactId) return@postDelayed
+
             val state = try {
                 (context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState
             } catch (_: SecurityException) {
                 return@postDelayed
             }
             if (state == TelephonyManager.CALL_STATE_IDLE) {
-                finishStandardCall(context)
+                when (standardCallTracker.onIdleTimeout()) {
+                    StandardCallEnd.COMPLETED -> finishStandardCall(context)
+                    StandardCallEnd.INTERRUPTED -> finishInterruptedStandardCall(context)
+                    StandardCallEnd.UNCONFIRMED -> finishUnconfirmedStandardCall(context)
+                    StandardCallEnd.NONE -> finishUnconfirmedStandardCall(context)
+                }
             } else {
                 scheduleIdleRecovery(context, contactId, 10_000L)
             }
@@ -218,6 +268,8 @@ object QueueEngine {
             .putLong(CURRENT_ID, -1L)
             .putBoolean(CURRENT_WAS_ACTIVE, false)
             .apply()
+        standardCallTracker.reset()
+        recoveryScheduledForId = -1L
     }
 
     private fun scheduleNext(context: Context) {
@@ -227,7 +279,16 @@ object QueueEngine {
     }
 
     fun onCallAdded(context: Context, call: Call) {
-        if (call.details.callDirection == Call.Details.DIRECTION_INCOMING) pause(context)
+        if (call.details.callDirection == Call.Details.DIRECTION_INCOMING) {
+            pause(context)
+            return
+        }
+        val id = currentId(context)
+        if (id <= 0L) return
+        val contact = ContactDb(context).all().firstOrNull { it.id == id } ?: return
+        if (numbersMatch(contact.phone, call.details.handle?.schemeSpecificPart)) {
+            synchronized(telecomCallContactIds) { telecomCallContactIds[call] = id }
+        }
     }
 
     // Kept as a compatibility shim for existing service callers.
